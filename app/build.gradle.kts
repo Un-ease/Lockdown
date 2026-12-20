@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+    alias(libs.plugins.compose)
 }
 android {
     namespace = "org.lockdown"
@@ -21,10 +22,21 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    buildFeatures.compose = true
     testOptions.unitTests.isIncludeAndroidResources = true
 }
 kotlin { compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 dependencies {
+    implementation(platform(libs.composeBom))
+    implementation(libs.activity)
+    implementation(libs.material)
+    implementation(libs.icons)
+    implementation(libs.navigation)
+    implementation(libs.biometric)
+    androidTestImplementation(platform(libs.composeBom))
+    androidTestImplementation(libs.uitest)
+    androidTestImplementation(libs.runner)
+    debugImplementation(libs.uimanifest)
     implementation(libs.json)
     implementation(libs.room)
     ksp(libs.roomCompiler)

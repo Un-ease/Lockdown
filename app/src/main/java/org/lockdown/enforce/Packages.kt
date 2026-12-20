@@ -34,7 +34,7 @@ object Packages {
         add(c.packageName)
         val telecom = c.getSystemService(TelecomManager::class.java)
         telecom.defaultDialerPackage?.let { add(it) }
-        telecom.systemDialerPackage?.let { add(it) }
+        if (android.os.Build.VERSION.SDK_INT >= 29) telecom.systemDialerPackage?.let { add(it) }
         Telephony.Sms.getDefaultSmsPackage(c)?.let { add(it) }
         c.getSystemService(InputMethodManager::class.java).enabledInputMethodList.forEach { add(it.packageName) }
         val pm = c.packageManager

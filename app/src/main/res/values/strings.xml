@@ -25,4 +25,136 @@
     <string name="weekly">This week: %1$d blocked attempts</string>
     <string name="failed">Could not apply protection. Review Health.</string>
     <string name="health">Health</string>
+
+    <string name="action_error">Cannot complete this action. Check your inputs, current block and permissions.</string>
+    <string name="pending_note">Change queued. Review it in Settings.</string>
+    <string name="unlock">Unlock settings</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="home">Home</string>
+    <string name="schedules">Schedules</string>
+    <string name="apps">Apps</string>
+    <string name="stats">Stats</string>
+    <string name="settings">Settings</string>
+    <string name="stop">Stop focus session</string>
+    <string name="empty">Nothing here yet.</string>
+
+    <string name="emergency">Request emergency pass</string>
+    <string name="focus_now">Focus now</string>
+    <string name="commit">Commit until the session ends</string>
+    <string name="custom">Custom or Pomodoro</string>
+    <string name="work">Work minutes, 1 to 1440</string>
+    <string name="rest">Break minutes, 0 to 120</string>
+    <string name="cycles">Cycles, 1 to 24. Use 1 for a single session.</string>
+    <string name="start">Start</string>
+    <string name="confirm_change">Confirm a weaker block</string>
+    <string name="locked_note">Locked until this block ends. Stricter changes are still available.</string>
+    <string name="challenge">Type all 50 words in order</string>
+    <string name="relaxed_note">No waiting period.</string>
+    <string name="friend">Friend PIN</string>
+    <string name="confirm">Confirm</string>
+    <string name="no_pass">Weekly limit reached or a pass is already active.</string>
+    <string name="all_apps">Unlock everything</string>
+    <string name="package_id">Package name or leave blank for everything</string>
+    <string name="reason">Why is this necessary? Stored locally.</string>
+    <string name="use_pass">Use one pass</string>
+    <string name="go_home">Go Home</string>
+    <string name="allowed_app">Open an allowed app</string>
+
+    <string name="minutes">%1$d min</string>
+    <string name="words">steady calm present focus listen learn breathe choose reflect create pause rest today time clear open kind work return begin</string>
+    <string name="pass_warning">This spends one weekly pass for %1$d minutes. Pause first. Can this wait?</string>
+    <string name="streak">Current streak · %1$d days</string>
+
+    <string name="wait_note">Wait before making weaker changes.</string>
+    <string name="type_note">Type a random passage to weaken protection.</string>
+    <string name="add_schedule">Add schedule</string>
+    <string name="morning">Morning</string>
+    <string name="edit">Edit</string>
+    <string name="timeline">Next 7 days</string>
+    <string name="name">Name</string>
+    <string name="end">End</string>
+    <string name="overnight">Ends the next day. Selected days are start days.</string>
+    <string name="smart">Smart morning minutes after wake, 0 off, max 720</string>
+    <string name="cooldown">Cooldown minutes, 1 to 1440</string>
+    <string name="peekable">Allow daily peek budgets</string>
+    <string name="timed_lock">Lock this and future windows from a chosen time</string>
+    <string name="invalid">Enter a name, select days and use different times and valid numbers.</string>
+    <string name="overlap">Overlapping blocks merge. The strictest policy applies.</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete schedule</string>
+
+    <string name="day_names">Mon Tue Wed Thu Fri Sat Sun</string>
+
+    <string name="profiles">Manage profiles</string>
+    <string name="new_profile">New profile name</string>
+    <string name="add_profile">Add profile</string>
+    <string name="inherit">Inherit Default</string>
+    <string name="search">Search apps or packages</string>
+    <string name="reset_override">Remove override</string>
+    <string name="budget">Daily peek minutes, 0 off</string>
+    <string name="sites">Experimental allowed domains, comma separated. Keep browser blocked.</string>
+
+    <string name="filters">All Allowed Blocked System User</string>
+    <string name="essential">Always allowed</string>
+    <string name="suggest">Likely distraction · tap for options</string>
+
+    <string name="a11y">Accessibility · detect foreground apps and enforce blocks</string>
+    <string name="listener">Notification access · mute blocked apps</string>
+    <string name="battery">Unrestricted battery · keep the watchdog running</string>
+    <string name="exact">Alarms and reminders · precise schedule boundaries</string>
+    <string name="post">Notifications · show status and warnings</string>
+    <string name="usage">Optional usage access · system usage history</string>
+    <string name="dnd">Optional Do Not Disturb · prioritize alarms and starred calls</string>
+    <string name="admin">Optional administrator · needed for owner policies</string>
+    <string name="owner">Device Owner setup</string>
+    <string name="overlay">Optional display over apps · background launch support</string>
+    <string name="autostart">Allow autostart and background activity. On Samsung add to Never sleeping apps. On Xiaomi, Oppo, Vivo, OnePlus or Huawei enable automatic launch and disable battery limits.</string>
+    <string name="sms">Optional SMS alerts · sends a fixed message to your chosen number. Carrier fees may apply.</string>
+    <string name="checked">I verified autostart</string>
+    <string name="intro">Only allowed apps stay available during focus. Emergency and phone services stay available. Everything stays on this device unless you enable SMS alerts or export a file.</string>
+    <string name="offer_morning">Morning · every day 00:00 to 09:00</string>
+    <string name="offer_work">Work · weekdays 11:00 to 17:00</string>
+    <string name="finish">Finish setup</string>
+    <string name="previous">Previous</string>
+
+    <string name="open_setting">Open setting</string>
+    <string name="restricted">For sideloaded apps, open App info and allow restricted settings if Android requires it. You can return to Health later.</string>
+    <string name="next">Continue</string>
+    <string name="skip">Skip for now</string>
+    <string name="work_name">Work</string>
+
+    <string name="haptics">Haptic feedback</string>
+    <string name="pending">Pending configuration</string>
+    <string name="delay_note">Weaker protection settings can only be queued outside focus. They take effect after the cooling period, outside focus. Another edit replaces the pending revision.</string>
+    <string name="protect">Protect sensitive Settings screens</string>
+    <string name="summary">Weekly summary</string>
+    <string name="boundary">Smart morning day starts</string>
+    <string name="gate">Require device PIN or biometric for settings</string>
+    <string name="delay">Cooling period in hours, 1 to 168</string>
+    <string name="weekly_limit">Passes per week, 0 to 100</string>
+    <string name="pass_time">Minutes per pass, 1 to 60</string>
+    <string name="refill">Weekly refill day</string>
+    <string name="quick">Tile session minutes, 1 to 1440</string>
+    <string name="estimate">Estimated minutes saved per attempt, 1 to 120</string>
+    <string name="motivation">Motivational lines, one per line</string>
+    <string name="contact">SMS on pass, service loss or removal. Blank disables.</string>
+    <string name="set_pin">Set a friend PIN, 4 to 12 digits</string>
+    <string name="clear_pin">Remove friend PIN</string>
+    <string name="backup_note">JSON includes profiles, rules and preferences. SMS number and friend PIN remain on this device. Review imported settings carefully.</string>
+    <string name="export">Export JSON</string>
+    <string name="import_json">Import JSON</string>
+    <string name="copy">Copy command</string>
+    <string name="trouble">Use a spare, backed-up device. Remove accounts, work profiles and secondary users. On multi-user builds try --user 0 before the component. This does not bypass provisioning checks. A factory reset may be necessary.</string>
+    <string name="danger">Only during focus. Disabling debugging also removes ADB recovery. Verify the countdown flow before enabling restrictions.</string>
+    <string name="hide">Hide suspended user apps. This can interrupt their background work.</string>
+    <string name="remove">Begin 24-hour hard mode removal</string>
+    <string name="remove_note">Finish outside focus. If the entire week is blocked, ending continuous schedules first is required.</string>
+
+    <string name="secure">Set a secure screen lock first.</string>
+    <string name="saved">Saved</string>
+    <string name="owner_active">Device Owner is active.</string>
+    <string name="owner_guide">Enable USB debugging, authorize your computer, install Lockdown, then run this command from the computer.</string>
+    <string name="end_continuous">End continuous schedules and remove hard mode</string>
+    <string name="finish_remove">Finish removing hard mode</string>
 </resources>

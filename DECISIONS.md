@@ -20,3 +20,7 @@ Room stores one serialized policy snapshot so a process can never read half an i
 - Reading an address bar is experimental. Delegate configured browser and peek exceptions to a connected Guard. Without Guard the owner suspends them. The listener snoozes clearable alerts with cancel as fallback. A listener cannot always prevent the first sound. On Android 15+ DND changes use an implicit rule.
 - The warning notification opens accessibility settings on tap. Background activity launches and restarting a revoked service are restricted. Broken permission states remain repairable from Health. The stock alarm dismissal action is not universal. Prefer USER_PRESENT.
 - Use a 15-minute maximum watchdog interval plus a sticky foreground service. Alarm quotas still apply. Reevaluate package state even if the broadcast is delayed. Freeze the schedule zone for the current merged window when timezone changes.
+
+## UI and recovery
+
+The activity for normal navigation is separate from a private, excluded block task. Never display private app or alert details over the keyguard. Settings use the device credential as biometric fallback. A lost friend PIN can be reset outside focus after the cooling period. Keep the SMS recipient and friend PIN verifier out of portable exports and preserve both on import. Hard mode removal waits 24 hours. For an otherwise continuous weekly schedule and no outstanding quick session, the explicit recovery button ends the schedules before clearing owner status.
