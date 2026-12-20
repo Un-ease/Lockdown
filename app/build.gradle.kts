@@ -2,6 +2,8 @@ plugins {
     alias(libs.plugins.android)
     alias(libs.plugins.kotlin)
     alias(libs.plugins.serialization)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
 }
 android {
     namespace = "org.lockdown"
@@ -24,5 +26,12 @@ android {
 kotlin { compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 dependencies {
     implementation(libs.json)
+    implementation(libs.room)
+    ksp(libs.roomCompiler)
+    implementation(libs.hilt)
+    ksp(libs.hiltCompiler)
+    implementation(libs.store)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.turbine)
     testImplementation(libs.junit)
 }
