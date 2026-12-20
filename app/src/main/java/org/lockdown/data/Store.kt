@@ -46,7 +46,7 @@ val codec = Json { encodeDefaults = true }
 @Singleton
 class Store @Inject constructor(
     private val db: FocusDb,
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) {
     private val mutex = Mutex()
     private val mutable = MutableStateFlow<Snapshot?>(null)

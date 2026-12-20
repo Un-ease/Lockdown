@@ -1,0 +1,152 @@
+package org.lockdown.enforce
+
+import android.app.*
+import android.content.*
+import android.os.*
+import android.provider.Settings
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Clock
+import java.time.ZoneId
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.lockdown.R
+import org.lockdown.core.policy.*
+import org.lockdown.core.schedule.*
+import org.lockdown.data.*
+import org.lockdown.service.*
+
+@Singleton
+class EnforcementCoordinator @Inject constructor(
+    @param:ApplicationContext val c: Context,
+    val store: Store,
+    private val clock: Clock,
+    private val owner: DeviceOwnerEnforcer,
+    private val soft: AccessibilityEnforcer,
+) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
+        android.util.Log.e("Lockdown", "Reconciliation failed", e)
+        Notices.warn(c)
+    })
+    val frame = MutableStateFlow<Frame?>(null)
+    private val lock = Mutex()
+    private val alarms get() = c.getSystemService(AlarmManager::class.java)
+    private val boot get() = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
+    private val unlocked get() = c.getSystemService(UserManager::class.java).isUserUnlocked
+
+    fun sync() { scope.launch { reconcile() } }
+
+    suspend fun reconcile(wake: Boolean = false, change: (Frame) -> Snapshot = { it.s }) = lock.withLock {
+        val elapsed = SystemClock.elapsedRealtime()
+        val wall = clock.millis()
+        val n = boot
+        val old = store.get()
+        val now = old.anchor?.effective(wall, elapsed, n) ?: wall
+        val zone = old.anchorZone?.takeIf { now < (old.anchor?.until ?: 0) }?.let(ZoneId::of) ?: ZoneId.systemDefault()
+        val essential = Packages.essential(c)
+        fun build(s: Snapshot) = Frame(s, now, zone, essential)
+        var s = change(build(old))
+        if (!s.seeded && unlocked) {
+            val p = s.config.profiles.getValue("Default")
+            s = s.copy(seeded = true, config = s.config.copy(profiles = s.config.profiles +
+                ("Default" to p.copy(overrides = Packages.seed(c) + p.overrides))))
+        }
+        val date = now.local(zone).toLocalDate()
+        val day = dayOf(now, zone, s.config.options.boundary).toString()
+        if (wake && day !in s.wakes) s = s.copy(wakes = s.wakes + (day to now))
+        s = s.copy(wakes = s.wakes.filterValues { it >= now - 4 * DAY },
+            passes = s.passes.filter { it.end > now - 8 * DAY }, sessions = s.sessions.filter { it.end > now })
+        if (date.toString() != s.peekDay) s = s.copy(peekDay = date.toString(), used = emptyMap())
+        s = s.applyPending(now, build(s).on)
+        val f = build(s)
+        val since = old.activeSince
+        if (!f.on && since != null) {
+            val end = minOf(old.anchor?.until ?: now, now)
+            store.dao.log(Event("session", end, duration = (end - since).coerceAtLeast(0)))
+        }
+        val missing = unlocked && s.onboard && !Guard.connected
+        if (missing && !s.missing && elapsed > 120000) Notices.sms(c, f.options.contact, R.string.alert_service)
+        s = s.copy(anchor = if (f.on) Anchor(now, elapsed, n, f.until!!) else null,
+            anchorZone = if (f.on) zone.id else null, activeSince = if (f.on) since ?: now else null,
+            missing = missing && elapsed > 120000)
+        store.update { s }
+        val current = build(s)
+        frame.value = current
+        arm(current, elapsed)
+        val nm = c.getSystemService(NotificationManager::class.java)
+        val critical = missing || !Mute.connected || !nm.areNotificationsEnabled() ||
+            (Build.VERSION.SDK_INT >= 31 && !alarms.canScheduleExactAlarms()) ||
+            !c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
+        if (s.onboard && critical) Notices.warn(c, missing) else nm.cancel(2)
+        if (s.onboard) Notices.send(c, 1, Notices.status(c, current))
+        soft.reconcile(current)
+        runCatching { owner.reconcile(current) }.onFailure { Notices.warn(c) }
+        if (unlocked) runCatching { quiet(c, store, current) }.onFailure { Notices.warn(c) }
+        if (s.removal != null && wall - s.lastReminder >= 6 * 60 * MIN) {
+            Notices.send(c, 4, Notices.base(c, c.getString(R.string.reminder)).setContentIntent(c.openIntent("Owner")).build())
+            store.update { it.copy(lastReminder = wall) }
+        }
+        store.dao.purge(if (f.options.digest) wall - 7 * DAY else Long.MAX_VALUE)
+        current
+    }
+
+    private fun arm(f: Frame, elapsed: Long) {
+        val pi = PendingIntent.getBroadcast(c, 0, Intent(c, Tick::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val time = elapsed + minOf(f.transition - f.now, 15 * MIN)
+        val type = AlarmManager.ELAPSED_REALTIME_WAKEUP
+        try {
+            if (Build.VERSION.SDK_INT >= 31 && !alarms.canScheduleExactAlarms()) alarms.setAndAllowWhileIdle(type, time, pi)
+            else alarms.setExactAndAllowWhileIdle(type, time, pi)
+        } catch (_: SecurityException) { alarms.setAndAllowWhileIdle(type, time, pi) }
+    }
+
+    suspend fun focus(minutes: Int, rest: Int = 0, cycles: Int = 1, locked: Boolean = false) =
+        reconcile { f -> f.s.copy(sessions = f.s.sessions + Session(f.now, minutes, rest, cycles, locked)) }
+
+    suspend fun pass(pkg: String?, reason: String) {
+        val f = reconcile { f ->
+            require(f.on && reason.isNotBlank() && Friction.canPass(f.now, f.zone, f.s.passes, f.options.refill, f.options.weekly))
+            f.s.copy(passes = f.s.passes + Pass(pkg, f.now, f.now + f.options.passMinutes * MIN, reason.trim()))
+        }
+        store.dao.log(Event("pass", f.now, pkg.orEmpty(), reason.trim()))
+        Notices.sms(c, f.options.contact, R.string.alert_pass)
+    }
+
+    suspend fun packageChange(pkg: String, added: Boolean) {
+        reconcile { f ->
+            fun clean(config: Config) = config.copy(profiles = config.profiles.mapValues { it.value.copy(overrides = it.value.overrides - pkg) },
+                options = config.options.copy(budgets = config.options.budgets - pkg, domains = config.options.domains - pkg))
+            f.s.copy(config = clean(f.config), pending = f.s.pending?.let { it.copy(config = clean(it.config)) },
+                passes = f.s.passes.filterNot { it.pkg == pkg })
+        }
+        if (added && pkg !in Packages.essential(c)) Notices.send(c, 3, Notices.base(c, c.getString(R.string.new_app, pkg)).build())
+    }
+
+    suspend fun requestRemoval() {
+        val f = reconcile { it.s.copy(removal = it.s.removal ?: clock.millis()) }
+        Notices.sms(c, f.options.contact, R.string.alert_remove)
+    }
+
+    // If a repeating union has no gap for a full week, explicitly end that schedule first.
+    suspend fun remove(endContinuous: Boolean = false) {
+        reconcile { f ->
+            check(clock.millis() - checkNotNull(f.s.removal) >= DAY)
+            if (endContinuous && f.on && f.until!! >= f.now + 7 * DAY && f.s.sessions.isEmpty()) {
+                f.s.copy(config = f.config.copy(rules = f.config.rules.map { it.copy(enabled = false) }), pending = null)
+            } else f.s
+        }
+        lock.withLock {
+            val f = checkNotNull(frame.value)
+            check(!f.on && clock.millis() - checkNotNull(f.s.removal) >= DAY)
+            owner.reconcile(f)
+            val s = store.get()
+            check(s.hidden.isEmpty() && s.suspended.isEmpty() && s.applied.isEmpty())
+            owner.clear()
+            store.update { it.copy(removal = null) }
+        }
+        sync()
+    }
+}

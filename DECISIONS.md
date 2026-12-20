@@ -13,3 +13,10 @@ Use API 36 for compile and target because the user's phone runs Android 16. Mini
 ## Storage
 
 Room stores one serialized policy snapshot so a process can never read half an import, a session without its commitment, or a pass without its reason. Event history uses indexed rows. DataStore holds theme and haptics. Device-protected storage is accessible to the app before unlock, including local history. Exclude the database from automatic backup. Avoid entering sensitive information in pass reasons. A delayed configuration is a single proposed revision. A subsequent immediate edit invalidates it to prevent stale changes from overwriting new ones.
+
+## Android limits
+
+- Device Owner manages launchable packages, including those previously hidden by this app. Suspending arbitrary headless packages risks disabling phone and system infrastructure. Android can exempt some packages. Leave system components visible; only hide requested non-system targets. The public DevicePolicyManager suspension API takes no dialog object. Use the admin support message, not kiosk lock task.
+- Reading an address bar is experimental. Delegate configured browser and peek exceptions to a connected Guard. Without Guard the owner suspends them. The listener snoozes clearable alerts with cancel as fallback. A listener cannot always prevent the first sound. On Android 15+ DND changes use an implicit rule.
+- The warning notification opens accessibility settings on tap. Background activity launches and restarting a revoked service are restricted. Broken permission states remain repairable from Health. The stock alarm dismissal action is not universal. Prefer USER_PRESENT.
+- Use a 15-minute maximum watchdog interval plus a sticky foreground service. Alarm quotas still apply. Reevaluate package state even if the broadcast is delayed. Freeze the schedule zone for the current merged window when timezone changes.

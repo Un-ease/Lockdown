@@ -86,6 +86,7 @@ data class Snapshot(
     val peekDay: String = "",
     val used: Map<String, Long> = emptyMap(),
     val anchor: Anchor? = null,
+    val anchorZone: String? = null,
     val activeSince: Long? = null,
     val removal: Long? = null,
     val cooldown: Long? = null,
