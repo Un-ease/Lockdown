@@ -24,3 +24,11 @@ Room stores one serialized policy snapshot so a process can never read half an i
 ## UI and recovery
 
 The activity for normal navigation is separate from a private, excluded block task. Never display private app or alert details over the keyguard. Settings use the device credential as biometric fallback. A lost friend PIN can be reset outside focus after the cooling period. Keep the SMS recipient and friend PIN verifier out of portable exports and preserve both on import. Hard mode removal waits 24 hours. For an otherwise continuous weekly schedule and no outstanding quick session, the explicit recovery button ends the schedules before clearing owner status.
+
+## Measurement and distribution
+
+- Use an indexed event history and draw charts with Compose Canvas. A session is a contiguous focus interval. Count peek activity by distinct package and day and sum sampled duration. Adherence uses completed scheduled windows. An overlapping pass marks a window interrupted even if the app was never opened.
+- Android backup only includes a sanitized configuration copy and DataStore appearance. Do not back up the operational database. Restored settings preserve no recipient or PIN verifier. JSON import has a 1 Mi-character limit.
+- Glance brings in WorkManager for widget infrastructure. Remove its network-state permission. Do not enqueue workers for policy transitions.
+- Use guarded legacy tile launching before API 34. The minSdk 26 alarm behavior differs from the API 31 user-controlled exact alarm grant. Health checks the latter only on supporting versions.
+- Android lint's package query warning is scoped to the explicitly requested permission. The legacy tile overload uses a local lint exception for pre-34 systems. ktlint uses Android style and allows grouped imports and Compose naming. Detekt checks selected correctness, coroutine, exception, performance and style rules.

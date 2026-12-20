@@ -16,7 +16,7 @@ data class Frame(val s: Snapshot, val now: Long, val zone: ZoneId, val essential
         ScheduleEngine.nextTransition(now, windows),
         s.passes.filter { it.end > now }.minOfOrNull { it.end },
         s.pending?.let { it.requested + it.hours * 60 * MIN }?.takeIf { it > now },
-        now.local(zone).toLocalDate().plusDays(1).atMinute(0, zone),
+        now.local(zone).toLocalDate().plusDays(1).atMinute(0, zone)
     ).minOrNull()!!
     fun decision(pkg: String, url: Boolean = false, allowPeek: Boolean = true): BlockDecision {
         val budget = if (allowPeek) (options.budgets[pkg] ?: 0) * MIN - (s.used[pkg] ?: 0) else 0

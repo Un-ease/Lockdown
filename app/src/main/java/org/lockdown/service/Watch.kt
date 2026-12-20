@@ -27,14 +27,20 @@ class Watch : Service() {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
         }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(live, filter, RECEIVER_NOT_EXPORTED)
-        else registerReceiver(live, filter)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(live, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(live, filter)
+        }
         val packages = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply {
             addAction(Intent.ACTION_PACKAGE_REMOVED)
             addDataScheme("package")
         }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(installs, packages, RECEIVER_NOT_EXPORTED)
-        else registerReceiver(installs, packages)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(installs, packages, RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(installs, packages)
+        }
         val dismiss = IntentFilter("com.android.deskclock.ALARM_DISMISS")
         androidx.core.content.ContextCompat.registerReceiver(this, wake, dismiss, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
         job = coordinator.scope.launch {
@@ -64,15 +70,26 @@ class Tick : BroadcastReceiver() {
                 val pkg = intent.data?.schemeSpecificPart
                 val action = intent.action
                 if (pkg != null && action in listOf(Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED) &&
-                    !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
+                    !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+                ) {
                     coordinator.packageChange(pkg, action == Intent.ACTION_PACKAGE_ADDED)
-                } else if (action == "focus30") coordinator.focus(30)
-                else if (action == "quick" && coordinator.store.get().onboard) coordinator.focus(coordinator.store.get().config.options.quick)
-                else coordinator.reconcile(wake = action == Intent.ACTION_USER_PRESENT ||
-                    action == "com.android.deskclock.ALARM_DISMISS")
-                if (coordinator.store.get().onboard) runCatching { c.startForegroundService(Intent(c, Watch::class.java)) }
-                    .onFailure { Notices.warn(c) }
-            } finally { result.finish() }
+                } else if (action == "focus30") {
+                    coordinator.focus(30)
+                } else if (action == "quick" && coordinator.store.get().onboard) {
+                    coordinator.focus(coordinator.store.get().config.options.quick)
+                } else {
+                    coordinator.reconcile(
+                        wake = action == Intent.ACTION_USER_PRESENT ||
+                            action == "com.android.deskclock.ALARM_DISMISS"
+                    )
+                }
+                if (coordinator.store.get().onboard) {
+                    runCatching { c.startForegroundService(Intent(c, Watch::class.java)) }
+                        .onFailure { Notices.warn(c) }
+                }
+            } finally {
+                result.finish()
+            }
         }
     }
 }

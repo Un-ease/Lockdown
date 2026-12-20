@@ -1,25 +1,30 @@
 package org.lockdown.service
 
-import kotlinx.coroutines.launch
 import android.content.*
 import android.os.Build
 import android.service.quicksettings.*
+import androidx.compose.ui.unit.dp
 import androidx.glance.*
 import androidx.glance.appwidget.*
 import androidx.glance.appwidget.action.actionSendBroadcast
 import androidx.glance.layout.*
 import androidx.glance.text.*
-import androidx.compose.ui.unit.dp
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 import org.lockdown.R
 import org.lockdown.core.schedule.MIN
 import org.lockdown.enforce.*
 
 fun Frame.subtitle(c: Context): String {
     val next = windows.firstOrNull { it.start > now }
-    return if (on) c.getString(R.string.until_next, ((until!! - now + MIN - 1) / MIN).toInt())
-    else if (next != null) c.getString(R.string.tile_next, next.start.hm(zone)) else c.getString(R.string.idle)
+    return if (on) {
+        c.getString(R.string.until_next, ((until!! - now + MIN - 1) / MIN).toInt())
+    } else if (next != null) {
+        c.getString(R.string.tile_next, next.start.hm(zone))
+    } else {
+        c.getString(R.string.idle)
+    }
 }
 
 abstract class BaseTile : TileService() {
@@ -30,14 +35,18 @@ abstract class BaseTile : TileService() {
         val f = engine.frame.value
         if (f == null) engine.sync()
         qsTile?.apply {
-            state = if ((if (focus) f?.s?.sessions?.isNotEmpty() else f?.on) == true)
-                Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            state = if ((if (focus) f?.s?.sessions?.isNotEmpty() else f?.on) == true) {
+                Tile.STATE_ACTIVE
+            } else {
+                Tile.STATE_INACTIVE
+            }
             label = if (focus) getString(R.string.tile_focus) else status(f)
             if (Build.VERSION.SDK_INT >= 29) subtitle = f?.subtitle(this@BaseTile)
             contentDescription = status(f)
             updateTile()
         }
     }
+
     // The PendingIntent overload is unavailable before Android 14.
     @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
@@ -46,8 +55,11 @@ abstract class BaseTile : TileService() {
             unlockAndRun { engine.scope.launch { engine.focus(f.options.quick) } }
         } else {
             val page = if (focus && f?.s?.sessions?.isNotEmpty() == true) "Stop" else "Home"
-            if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(openIntent(page))
-            else startActivityAndCollapse(mainIntent(page))
+            if (Build.VERSION.SDK_INT >= 34) {
+                startActivityAndCollapse(openIntent(page))
+            } else {
+                startActivityAndCollapse(mainIntent(page))
+            }
         }
     }
 }
@@ -73,8 +85,10 @@ class FocusWidget : GlanceAppWidget() {
             Column(GlanceModifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White).padding(12.dp)) {
                 Text(title, style = TextStyle(fontWeight = FontWeight.Bold))
                 Text(line)
-                Button(context.getString(R.string.tile_focus),
-                    actionSendBroadcast(Intent(context, Tick::class.java).setAction("quick")))
+                Button(
+                    context.getString(R.string.tile_focus),
+                    actionSendBroadcast(Intent(context, Tick::class.java).setAction("quick"))
+                )
             }
         }
     }

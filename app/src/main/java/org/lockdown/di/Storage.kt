@@ -19,7 +19,8 @@ class Lockdown : Application()
 @Module
 @InstallIn(SingletonComponent::class)
 object Storage {
-    @Provides @Singleton fun database(@ApplicationContext context: Context): FocusDb =
+    @Provides @Singleton
+    fun database(@ApplicationContext context: Context): FocusDb =
         Room.databaseBuilder(context.createDeviceProtectedStorageContext(), FocusDb::class.java, "focus.db").build()
 
     @Provides fun clock(): Clock = Clock.systemUTC()

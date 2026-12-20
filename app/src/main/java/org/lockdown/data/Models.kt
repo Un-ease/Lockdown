@@ -24,7 +24,7 @@ data class Options(
     val contact: String = "",
     val protect: Boolean = true,
     val restrictions: Set<String> = emptySet(),
-    val hide: Boolean = false,
+    val hide: Boolean = false
 ) {
     init {
         require(delay in 1..168 && weekly in 0..100 && passMinutes in 1..60 && refill in 1..7)
@@ -48,7 +48,7 @@ data class Options(
 data class Config(
     val rules: List<Rule> = emptyList(),
     val profiles: Map<String, Profile> = mapOf("Default" to Profile(false)),
-    val options: Options = Options(),
+    val options: Options = Options()
 ) {
     init {
         require("Default" in profiles && profiles.keys.all { it.isNotBlank() })
@@ -101,7 +101,7 @@ data class Snapshot(
     val lastSummary: Long = 0,
     val lastReminder: Long = 0,
     val missing: Boolean = false,
-    val autoStart: Boolean = false,
+    val autoStart: Boolean = false
 ) {
     fun request(new: Config, now: Long, active: Boolean): Snapshot {
         if (new.delayed(config)) {
@@ -113,7 +113,10 @@ data class Snapshot(
 
     fun applyPending(now: Long, active: Boolean): Snapshot {
         val p = pending ?: return this
-        return if (BlockPolicy.ready(now, p.requested, p.hours, active))
-            copy(config = p.config, pending = null) else this
+        return if (BlockPolicy.ready(now, p.requested, p.hours, active)) {
+            copy(config = p.config, pending = null)
+        } else {
+            this
+        }
     }
 }

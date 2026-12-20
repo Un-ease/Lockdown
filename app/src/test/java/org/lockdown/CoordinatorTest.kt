@@ -31,7 +31,9 @@ class CoordinatorTest {
             Assert.assertFalse(f.decision("social").blocked)
             Assert.assertTrue(f.decision("another").blocked)
             Assert.assertFalse(f.decision(app.packageName).blocked)
-        } finally { db.close() }
+        } finally {
+            db.close()
+        }
     }
 
     @Test fun browserHost() {

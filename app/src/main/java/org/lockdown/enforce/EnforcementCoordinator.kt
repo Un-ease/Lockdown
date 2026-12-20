@@ -25,19 +25,23 @@ class EnforcementCoordinator @Inject constructor(
     val store: Store,
     private val clock: Clock,
     private val owner: DeviceOwnerEnforcer,
-    private val soft: AccessibilityEnforcer,
+    private val soft: AccessibilityEnforcer
 ) {
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
-        android.util.Log.e("Lockdown", "Reconciliation failed", e)
-        Notices.warn(c)
-    })
+    val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
+            android.util.Log.e("Lockdown", "Reconciliation failed", e)
+            Notices.warn(c)
+        }
+    )
     val frame = MutableStateFlow<Frame?>(null)
     private val lock = Mutex()
     private val alarms get() = c.getSystemService(AlarmManager::class.java)
     private val boot get() = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
     private val unlocked get() = c.getSystemService(UserManager::class.java).isUserUnlocked
 
-    fun sync() { scope.launch { reconcile() } }
+    fun sync() {
+        scope.launch { reconcile() }
+    }
 
     suspend fun reconcile(wake: Boolean = false, change: (Frame) -> Snapshot = { it.s }) = lock.withLock {
         val elapsed = SystemClock.elapsedRealtime()
@@ -53,24 +57,37 @@ class EnforcementCoordinator @Inject constructor(
             val restored = store.restoreConfig()
             if (restored != null) s = s.copy(config = restored, onboard = true)
             val p = s.config.profiles.getValue("Default")
-            s = s.copy(seeded = true, config = s.config.copy(profiles = s.config.profiles +
-                ("Default" to p.copy(overrides = Packages.seed(c) + p.overrides))))
+            s = s.copy(
+                seeded = true,
+                config = s.config.copy(
+                    profiles = s.config.profiles +
+                        ("Default" to p.copy(overrides = Packages.seed(c) + p.overrides))
+                )
+            )
         }
         val date = now.local(zone).toLocalDate()
         val day = dayOf(now, zone, s.config.options.boundary).toString()
         if (wake && day !in s.wakes) s = s.copy(wakes = s.wakes + (day to now))
-        s = s.copy(wakes = s.wakes.filterValues { it >= now - 4 * DAY },
-            passes = s.passes.filter { it.end > now - 8 * DAY }, sessions = s.sessions.filter { it.end > now })
+        s = s.copy(
+            wakes = s.wakes.filterValues { it >= now - 4 * DAY },
+            passes = s.passes.filter { it.end > now - 8 * DAY },
+            sessions = s.sessions.filter { it.end > now }
+        )
         if (date.toString() != s.peekDay) s = s.copy(peekDay = date.toString(), used = emptyMap())
         s = s.applyPending(now, build(s).on)
         val f = build(s)
         val tracked = f.active.filterNot { it.rule.id.startsWith("focus:") }.associate { it.rule.id to it.end }
-        for ((id, end) in old.tracked) if (id !in tracked) {
-            val kind = if (now >= end && id !in old.interrupted) "adherent" else "interrupted"
-            store.dao.log(Event(kind, minOf(now, end), id))
+        for ((id, end) in old.tracked) {
+            if (id !in tracked) {
+                val kind = if (now >= end && id !in old.interrupted) "adherent" else "interrupted"
+                store.dao.log(Event(kind, minOf(now, end), id))
+            }
         }
-        val interrupted = if (s.passes.any { now in it.start until it.end }) tracked.keys
-            else old.interrupted.intersect(tracked.keys)
+        val interrupted = if (s.passes.any { now in it.start until it.end }) {
+            tracked.keys
+        } else {
+            old.interrupted.intersect(tracked.keys)
+        }
         s = s.copy(tracked = tracked, interrupted = interrupted)
         val since = old.activeSince
         if (!f.on && since != null) {
@@ -79,9 +96,12 @@ class EnforcementCoordinator @Inject constructor(
         }
         val missing = unlocked && s.onboard && !Guard.connected
         if (missing && !s.missing && elapsed > 120000) Notices.sms(c, f.options.contact, R.string.alert_service)
-        s = s.copy(anchor = if (f.on) Anchor(now, elapsed, n, f.until!!) else null,
-            anchorZone = if (f.on) zone.id else null, activeSince = if (f.on) since ?: now else null,
-            missing = missing && elapsed > 120000)
+        s = s.copy(
+            anchor = if (f.on) Anchor(now, elapsed, n, f.until!!) else null,
+            anchorZone = if (f.on) zone.id else null,
+            activeSince = if (f.on) since ?: now else null,
+            missing = missing && elapsed > 120000
+        )
         store.update { s }
         val current = build(s)
         val prior = frame.value
@@ -124,9 +144,14 @@ class EnforcementCoordinator @Inject constructor(
         val time = elapsed + minOf(f.transition - f.now, 15 * MIN)
         val type = AlarmManager.ELAPSED_REALTIME_WAKEUP
         try {
-            if (Build.VERSION.SDK_INT >= 31 && !alarms.canScheduleExactAlarms()) alarms.setAndAllowWhileIdle(type, time, pi)
-            else alarms.setExactAndAllowWhileIdle(type, time, pi)
-        } catch (_: SecurityException) { alarms.setAndAllowWhileIdle(type, time, pi) }
+            if (Build.VERSION.SDK_INT >= 31 && !alarms.canScheduleExactAlarms()) {
+                alarms.setAndAllowWhileIdle(type, time, pi)
+            } else {
+                alarms.setExactAndAllowWhileIdle(type, time, pi)
+            }
+        } catch (_: SecurityException) {
+            alarms.setAndAllowWhileIdle(type, time, pi)
+        }
     }
 
     suspend fun focus(minutes: Int, rest: Int = 0, cycles: Int = 1, locked: Boolean = false) =
@@ -152,10 +177,16 @@ class EnforcementCoordinator @Inject constructor(
                     return@reconcile f.s
                 }
             }
-            fun clean(config: Config) = config.copy(profiles = config.profiles.mapValues { it.value.copy(overrides = it.value.overrides - pkg) },
-                options = config.options.copy(budgets = config.options.budgets - pkg, domains = config.options.domains - pkg))
-            f.s.copy(hiddenInstalls = f.s.hiddenInstalls - pkg, config = clean(f.config), pending = f.s.pending?.let { it.copy(config = clean(it.config)) },
-                passes = f.s.passes.filterNot { it.pkg == pkg })
+            fun clean(config: Config) = config.copy(
+                profiles = config.profiles.mapValues { it.value.copy(overrides = it.value.overrides - pkg) },
+                options = config.options.copy(budgets = config.options.budgets - pkg, domains = config.options.domains - pkg)
+            )
+            f.s.copy(
+                hiddenInstalls = f.s.hiddenInstalls - pkg,
+                config = clean(f.config),
+                pending = f.s.pending?.let { it.copy(config = clean(it.config)) },
+                passes = f.s.passes.filterNot { it.pkg == pkg }
+            )
         }
         if (installed && pkg !in Packages.essential(c)) Notices.send(c, 3, Notices.base(c, c.getString(R.string.new_app, pkg)).build())
     }
@@ -171,7 +202,9 @@ class EnforcementCoordinator @Inject constructor(
             check(clock.millis() - checkNotNull(f.s.removal) >= DAY)
             if (endContinuous && f.on && f.until!! >= f.now + 7 * DAY && f.s.sessions.isEmpty()) {
                 f.s.copy(config = f.config.copy(rules = f.config.rules.map { it.copy(enabled = false) }), pending = null)
-            } else f.s
+            } else {
+                f.s
+            }
         }
         lock.withLock {
             val f = checkNotNull(frame.value)

@@ -14,6 +14,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew test lint
 ```
 
+GitHub Actions uploads debug and unsigned release artifacts. A push of a tag starting with `v` additionally signs and verifies an APK when the repository has secrets `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. The workflow does not create public releases.
+
 Keep the signing key for upgrades. Do not switch between debug and release keys on a provisioned device. Test recovery on a spare phone first.
 
 ## Screenshots

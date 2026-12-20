@@ -29,8 +29,11 @@ fun Context.openIntent(page: String = "Home"): PendingIntent =
 object Notices {
     fun base(c: Context, message: String, loud: Boolean = false): Notification.Builder {
         val id = if (loud) "health" else "focus"
-        val channel = NotificationChannel(id, c.getString(if (loud) R.string.warnings else R.string.status),
-            if (loud) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_LOW)
+        val channel = NotificationChannel(
+            id,
+            c.getString(if (loud) R.string.warnings else R.string.status),
+            if (loud) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_LOW
+        )
         channel.setShowBadge(false)
         c.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         return Notification.Builder(c, id).setSmallIcon(R.drawable.ic_lock).setContentTitle(message)
@@ -45,15 +48,28 @@ object Notices {
     }
 
     fun send(c: Context, id: Int, n: Notification) {
-        if (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+        if (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             c.getSystemService(NotificationManager::class.java).notify(id, n)
+        }
     }
 
     fun warn(c: Context, access: Boolean = false) {
-        val intent = if (access) PendingIntent.getActivity(c, 8, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
-            PendingIntent.FLAG_IMMUTABLE) else c.openIntent("Health")
-        send(c, 2, base(c, c.getString(R.string.missing), true).setContentText(c.getString(R.string.check))
-            .setContentIntent(intent).setOngoing(true).build())
+        val intent = if (access) {
+            PendingIntent.getActivity(
+                c,
+                8,
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+                PendingIntent.FLAG_IMMUTABLE
+            )
+        } else {
+            c.openIntent("Health")
+        }
+        send(
+            c,
+            2,
+            base(c, c.getString(R.string.missing), true).setContentText(c.getString(R.string.check))
+                .setContentIntent(intent).setOngoing(true).build()
+        )
     }
 
     fun sms(c: Context, number: String, message: Int) {

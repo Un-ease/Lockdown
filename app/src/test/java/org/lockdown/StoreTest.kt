@@ -37,6 +37,8 @@ class StoreTest {
                 assertTrue(awaitItem().isEmpty())
                 cancelAndIgnoreRemainingEvents()
             }
-        } finally { db.close() }
+        } finally {
+            db.close()
+        }
     }
 }

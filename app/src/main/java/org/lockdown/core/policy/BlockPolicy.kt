@@ -5,11 +5,7 @@ import kotlinx.serialization.Serializable
 import org.lockdown.core.schedule.*
 
 @Serializable
-data class Profile(
-    val inherit: Boolean = true,
-    val overrides: Map<String, Boolean> = emptyMap(),
-    val level: Level = Level.Relaxed,
-)
+data class Profile(val inherit: Boolean = true, val overrides: Map<String, Boolean> = emptyMap(), val level: Level = Level.Relaxed)
 
 @Serializable
 data class Pass(val pkg: String?, val start: Long, val end: Long, val reason: String)
@@ -30,7 +26,7 @@ data class State(
     val essential: Set<String> = emptySet(),
     val passes: List<Pass> = emptyList(),
     val remainingPeek: Long = 0,
-    val domainAllowed: Boolean = false,
+    val domainAllowed: Boolean = false
 )
 
 data class BlockDecision(val blocked: Boolean, val until: Long? = null, val peek: Boolean = false)
@@ -60,12 +56,13 @@ class BlockPolicy(private val clock: Clock) {
             return BlockDecision(true, ScheduleEngine.merge(denied).first { now in it }.last + 1)
         }
 
-        fun level(now: Long, w: TimeWindow, profiles: Map<String, Profile>) =
-            if (w.rule.commitAt?.let { now >= it } == true) Level.Locked
-            else maxOf(w.rule.level, profiles[w.rule.profile]?.level ?: Level.Relaxed)
+        fun level(now: Long, w: TimeWindow, profiles: Map<String, Profile>) = if (w.rule.commitAt?.let { now >= it } == true) {
+            Level.Locked
+        } else {
+            maxOf(w.rule.level, profiles[w.rule.profile]?.level ?: Level.Relaxed)
+        }
 
-        fun ready(now: Long, requested: Long, delay: Int, active: Boolean) =
-            !active && now >= requested + delay.coerceIn(0, 168) * 60 * MIN
+        fun ready(now: Long, requested: Long, delay: Int, active: Boolean) = !active && now >= requested + delay.coerceIn(0, 168) * 60 * MIN
 
         fun weekStart(now: Long, zone: ZoneId, refill: Int): Long {
             val day = now.local(zone).toLocalDate()

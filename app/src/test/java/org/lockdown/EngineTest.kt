@@ -4,8 +4,8 @@ import java.time.*
 import kotlin.random.Random
 import org.junit.Assert.*
 import org.junit.Test
-import org.lockdown.core.schedule.*
 import org.lockdown.core.policy.*
+import org.lockdown.core.schedule.*
 
 class EngineTest {
     private val utc = ZoneOffset.UTC
@@ -34,8 +34,12 @@ class EngineTest {
 
     @Test fun smart() {
         val r = base.copy(smart = 90)
-        fun end(wake: Int) = ScheduleEngine.windows(t, utc, listOf(r),
-            wakes = mapOf(monday.toString() to t + wake * MIN)).first { it.start == t }.end
+        fun end(wake: Int) = ScheduleEngine.windows(
+            t,
+            utc,
+            listOf(r),
+            wakes = mapOf(monday.toString() to t + wake * MIN)
+        ).first { it.start == t }.end
         assertEquals(t + 540 * MIN, end(245))
         assertEquals(t + 620 * MIN, end(530))
         assertEquals(monday.minusDays(1), dayOf(t + 239 * MIN, utc, 240))
@@ -91,10 +95,15 @@ class EngineTest {
         repeat(60) {
             val rules = List(8) { i ->
                 val start = rng.nextInt(1440)
-                base.copy(id = i.toString(), days = rng.nextInt(1, 128), start = start,
-                    end = (start + rng.nextInt(1, 1440)) % 1440, enabled = rng.nextBoolean())
+                base.copy(
+                    id = i.toString(),
+                    days = rng.nextInt(1, 128),
+                    start = start,
+                    end = (start + rng.nextInt(1, 1440)) % 1440,
+                    enabled = rng.nextBoolean()
+                )
             }
-            val intervals = ScheduleEngine.merge(windows(*rules.toTypedArray()))
+            val intervals = ScheduleEngine.merge(ScheduleEngine.windows(t, utc, rules))
             for (minute in 0 until 10080) {
                 val expected = rules.any { r ->
                     val elapsed = (minute % 1440 - r.start + 1440) % 1440

@@ -6,6 +6,8 @@ ksp = { id="com.google.devtools.ksp", version="2.2.21-2.0.4" }
 hilt = { id="com.google.dagger.hilt.android", version="2.57.2" }
 serialization = { id="org.jetbrains.kotlin.plugin.serialization", version="2.2.21" }
 [libraries]
+ktlint="com.pinterest.ktlint:ktlint-cli:1.7.1"
+detekt="io.gitlab.arturbosch.detekt:detekt-cli:1.23.8"
 junit="junit:junit:4.13.2"
 json="org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0"
 room="androidx.room:room-ktx:2.8.4"

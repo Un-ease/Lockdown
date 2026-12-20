@@ -12,8 +12,14 @@ class FrictionTest {
         assertTrue(Friction.tighter(r, r.copy(start = 1100, end = 180)))
         assertFalse(Friction.tighter(r, r.copy(end = 1320)))
         assertFalse(Friction.tighter(r, r.copy(peekable = true)))
-        assertEquals(Level.Challenge, Friction.required(0, listOf(TimeWindow(0, 1, r)),
-            mapOf("Default" to Profile(level = Level.Challenge))))
+        assertEquals(
+            Level.Challenge,
+            Friction.required(
+                0,
+                listOf(TimeWindow(0, 1, r)),
+                mapOf("Default" to Profile(level = Level.Challenge))
+            )
+        )
     }
 
     @Test fun weeklyLimit() {

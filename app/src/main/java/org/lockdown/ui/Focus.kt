@@ -1,6 +1,12 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
 package org.lockdown.ui
 
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.compose.*
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -8,7 +14,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.font.FontWeight
+import androidx.fragment.app.FragmentActivity
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.*
 import org.lockdown.R
 import org.lockdown.core.policy.*
@@ -16,21 +24,16 @@ import org.lockdown.core.schedule.*
 import org.lockdown.data.*
 import org.lockdown.enforce.*
 import org.lockdown.service.*
-import android.content.Intent
-import android.os.Bundle
-import androidx.activity.compose.*
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.fragment.app.FragmentActivity
-import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
 
 @Composable
 fun Ui.Home(f: Frame) = Page {
     Title(t(R.string.app_name))
     val now = time(f)
-    val progress by animateFloatAsState(((f.until ?: now) - now).coerceAtLeast(0).toFloat() /
-        ((f.until ?: now) - (f.s.activeSince ?: f.now)).coerceAtLeast(1), label = "remaining")
+    val progress by animateFloatAsState(
+        ((f.until ?: now) - now).coerceAtLeast(0).toFloat() /
+            ((f.until ?: now) - (f.s.activeSince ?: f.now)).coerceAtLeast(1),
+        label = "remaining"
+    )
     Panel {
         Box(Modifier.align(Alignment.CenterHorizontally).size(188.dp), Alignment.Center) {
             CircularProgressIndicator({ progress.coerceIn(0f, 1f) }, Modifier.fillMaxSize(), strokeWidth = 10.dp)
@@ -86,8 +89,11 @@ fun Ui.Dialogs(f: Frame) {
                 Level.Relaxed -> Text(t(R.string.relaxed_note))
             }
             if (f.options.friend.isNotEmpty()) Field(t(R.string.friend), pin, true) { pin = it }
-            Action(t(R.string.confirm), level != Level.Locked && (level != Level.Challenge || typed == words) &&
-                (level != Level.Cooldown || left <= 0)) { submit(request, level, pin) }
+            Action(
+                t(R.string.confirm),
+                level != Level.Locked && (level != Level.Challenge || typed == words) &&
+                    (level != Level.Cooldown || left <= 0)
+            ) { submit(request, level, pin) }
         }
     }
     pass?.let { pkg ->
@@ -98,8 +104,11 @@ fun Ui.Dialogs(f: Frame) {
             val allowed = Friction.canPass(f.now, f.zone, f.s.passes, f.options.refill, f.options.weekly)
             if (!allowed) Text(t(R.string.no_pass))
             Text(t(R.string.pass_warning, f.options.passMinutes))
-            if (pkg.isNotBlank()) Toggle(t(R.string.all_apps), target.isBlank()) { target = if (it) "" else pkg }
-            else Field(t(R.string.package_id), target) { target = it.trim() }
+            if (pkg.isNotBlank()) {
+                Toggle(t(R.string.all_apps), target.isBlank()) { target = if (it) "" else pkg }
+            } else {
+                Field(t(R.string.package_id), target) { target = it.trim() }
+            }
             Field(t(R.string.reason), reason) { reason = it }
             if (f.options.friend.isNotEmpty()) Field(t(R.string.friend), friend, true) { friend = it }
             Action(t(R.string.use_pass), allowed && reason.isNotBlank()) {
@@ -142,31 +151,39 @@ class BlockScreen : FragmentActivity() {
                     val d = f.decision(pkg)
                     LaunchedEffect(f, pkg) { if (!f.on || (!protected && !d.blocked)) home() }
                     with(ui) {
-                        Scaffold { pad -> Box(Modifier.padding(pad)) {
-                            Page {
-                                Spacer(Modifier.height(32.dp))
-                                AppIcon(pkg, 76)
-                                Title(remember(pkg) { runCatching { packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString() }.getOrDefault(pkg) })
-                                val end = d.until ?: f.until ?: f.now
-                                Text(t(R.string.blocked, end.hm(f.zone)))
-                                Title(remaining(end - time(f)))
-                                Text(f.active.joinToString { it.rule.name + " · " + it.rule.profile })
-                                Text(remember(pkg) { f.options.lines.random() })
-                                val events by store.dao.events().collectAsState(emptyList())
-                                Text(t(R.string.streak, streak(events).first))
-                                Action(t(R.string.go_home)) { home() }
-                                var open by remember { mutableStateOf(false) }
-                                Action(t(R.string.allowed_app)) { open = !open }
-                                if (open) remember(f) { Packages.apps(host).filter { !f.decision(it.pkg).blocked } }.forEach { app ->
-                                    Action(app.label) {
-                                        packageManager.getLaunchIntentForPackage(app.pkg)?.let { startActivity(it) }
-                                        finish()
+                        Scaffold { pad ->
+                            Box(Modifier.padding(pad)) {
+                                Page {
+                                    Spacer(Modifier.height(32.dp))
+                                    AppIcon(pkg, 76)
+                                    Title(
+                                        remember(pkg) {
+                                            runCatching { packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString() }.getOrDefault(pkg)
+                                        }
+                                    )
+                                    val end = d.until ?: f.until ?: f.now
+                                    Text(t(R.string.blocked, end.hm(f.zone)))
+                                    Title(remaining(end - time(f)))
+                                    Text(f.active.joinToString { it.rule.name + " · " + it.rule.profile })
+                                    Text(remember(pkg) { f.options.lines.random() })
+                                    val events by store.dao.events().collectAsState(emptyList())
+                                    Text(t(R.string.streak, streak(events).first))
+                                    Action(t(R.string.go_home)) { home() }
+                                    var open by remember { mutableStateOf(false) }
+                                    Action(t(R.string.allowed_app)) { open = !open }
+                                    if (open) {
+                                        remember(f) { Packages.apps(host).filter { !f.decision(it.pkg).blocked } }.forEach { app ->
+                                            Action(app.label) {
+                                                packageManager.getLaunchIntentForPackage(app.pkg)?.let { startActivity(it) }
+                                                finish()
+                                            }
+                                        }
                                     }
+                                    Action(t(R.string.emergency)) { pass = pkg }
                                 }
-                                Action(t(R.string.emergency)) { pass = pkg }
+                                Dialogs(f)
                             }
-                            Dialogs(f)
-                        } }
+                        }
                     }
                 }
             }

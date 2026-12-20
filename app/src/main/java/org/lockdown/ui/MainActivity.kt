@@ -1,14 +1,24 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
 package org.lockdown.ui
 
+import android.app.KeyguardManager
+import android.content.Intent
+import android.os.*
+import androidx.activity.compose.*
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.font.FontWeight
+import androidx.fragment.app.FragmentActivity
+import androidx.navigation.compose.*
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.*
 import org.lockdown.R
 import org.lockdown.core.policy.*
@@ -16,17 +26,6 @@ import org.lockdown.core.schedule.*
 import org.lockdown.data.*
 import org.lockdown.enforce.*
 import org.lockdown.service.*
-import android.app.KeyguardManager
-import android.content.Intent
-import android.os.*
-import androidx.activity.compose.*
-import androidx.activity.enableEdgeToEdge
-import androidx.fragment.app.FragmentActivity
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.navigation.compose.*
-import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
@@ -60,8 +59,10 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         ui.revision++
         ui.runTask {
-            if (engine.reconcile().s.onboard) withContext(Dispatchers.Main) {
-                startForegroundService(Intent(this@MainActivity, Watch::class.java))
+            if (engine.reconcile().s.onboard) {
+                withContext(Dispatchers.Main) {
+                    startForegroundService(Intent(this@MainActivity, Watch::class.java))
+                }
             }
         }
     }
@@ -83,7 +84,11 @@ fun Ui.Theme(body: @Composable () -> Unit) {
     }
     val colors = if (Build.VERSION.SDK_INT >= 31) {
         if (dark) dynamicDarkColorScheme(host) else dynamicLightColorScheme(host)
-    } else if (dark) darkColorScheme() else lightColorScheme()
+    } else if (dark) {
+        darkColorScheme()
+    } else {
+        lightColorScheme()
+    }
     MaterialTheme(colorScheme = colors) {
         Surface(Modifier.fillMaxSize()) { body() }
     }
@@ -104,37 +109,61 @@ fun Ui.Root() = Theme {
     val routes = pages + listOf("Health", "Owner", "Digest", "Stop")
     val target = route.takeIf { it in routes } ?: "Home"
     Scaffold(bottomBar = {
-        if (f.s.onboard) NavigationBar {
-            pages.forEachIndexed { i, p ->
-                NavigationBarItem(target == p, { go(p) }, { Icon(icons[i], labels[i]) },
-                    label = { Text(labels[i]) }, alwaysShowLabel = false)
+        if (f.s.onboard) {
+            NavigationBar {
+                pages.forEachIndexed { i, p ->
+                    NavigationBarItem(
+                        target == p,
+                        { go(p) },
+                        { Icon(icons[i], labels[i]) },
+                        label = { Text(labels[i]) },
+                        alwaysShowLabel = false
+                    )
+                }
             }
         }
     }) { padding ->
         Box(Modifier.padding(padding)) {
-            if (!f.s.onboard) Onboarding(f)
-            else NavHost(nav, "Home") {
-                routes.forEach { page -> composable(page) {
-                    val gated = page in listOf("Settings", "Apps", "Schedules", "Owner", "Digest") && f.options.appGate &&
-                        host.getSystemService(KeyguardManager::class.java).isDeviceSecure && !unlock
-                    if (gated) Page { Action(t(R.string.unlock)) { authenticate() } }
-                    else when (page) {
-                        "Home" -> Home(f)
-                        "Schedules" -> Schedules(f)
-                        "Apps" -> Apps(f)
-                        "Settings" -> SettingsPage(f)
-                        "Health" -> Health(f)
-                        "Owner" -> Owner(f)
-                        "Stop" -> Page { Action(t(R.string.stop)) { stop(f); go("Home") } }
-                        "Stats" -> Insights(f)
-                        else -> History(page)
+            if (!f.s.onboard) {
+                Onboarding(f)
+            } else {
+                NavHost(nav, "Home") {
+                    routes.forEach { page ->
+                        composable(page) {
+                            val gated = page in listOf("Settings", "Apps", "Schedules", "Owner", "Digest") && f.options.appGate &&
+                                host.getSystemService(KeyguardManager::class.java).isDeviceSecure && !unlock
+                            if (gated) {
+                                Page { Action(t(R.string.unlock)) { authenticate() } }
+                            } else {
+                                when (page) {
+                                    "Home" -> Home(f)
+                                    "Schedules" -> Schedules(f)
+                                    "Apps" -> Apps(f)
+                                    "Settings" -> SettingsPage(f)
+                                    "Health" -> Health(f)
+                                    "Owner" -> Owner(f)
+                                    "Stop" -> Page {
+                                        Action(t(R.string.stop)) {
+                                            stop(f)
+                                            go("Home")
+                                        }
+                                    }
+                                    "Stats" -> Insights(f)
+                                    else -> History(page)
+                                }
+                            }
+                        }
                     }
-                } }
+                }
             }
-            if (f.s.onboard) LaunchedEffect(target) {
-                if (nav.currentDestination?.route != target) nav.navigate(target) {
-                    popUpTo("Home")
-                    launchSingleTop = true
+            if (f.s.onboard) {
+                LaunchedEffect(target) {
+                    if (nav.currentDestination?.route != target) {
+                        nav.navigate(target) {
+                            popUpTo("Home")
+                            launchSingleTop = true
+                        }
+                    }
                 }
             }
             BackHandler(target != "Home") { go("Home") }

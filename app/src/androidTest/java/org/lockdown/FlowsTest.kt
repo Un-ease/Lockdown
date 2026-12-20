@@ -5,11 +5,11 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
-import org.lockdown.ui.MainActivity
 import org.lockdown.core.schedule.Level
 import org.lockdown.core.schedule.Rule as Window
 import org.lockdown.data.Config
 import org.lockdown.data.Snapshot
+import org.lockdown.ui.MainActivity
 
 // Run only on a disposable instrumentation profile.
 class FlowsTest {
@@ -56,8 +56,10 @@ class FlowsTest {
     @Test fun lockedFriction() {
         reset()
         val engine = compose.activity.engine
-        val rules = listOf(Window("a", "All morning", end = 900, level = Level.Locked),
-            Window("b", "Evening", start = 899, end = 1, level = Level.Locked))
+        val rules = listOf(
+            Window("a", "All morning", end = 900, level = Level.Locked),
+            Window("b", "Evening", start = 899, end = 1, level = Level.Locked)
+        )
         runBlocking { engine.reconcile { it.s.copy(config = Config(rules)) } }
         compose.onNodeWithContentDescription("Schedules").performClick()
         click("All morning")

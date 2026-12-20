@@ -1,4 +1,5 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
 package org.lockdown.ui
 
 import androidx.compose.foundation.*
@@ -7,8 +8,9 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.*
 import org.lockdown.R
 import org.lockdown.core.policy.*
@@ -16,8 +18,6 @@ import org.lockdown.core.schedule.*
 import org.lockdown.data.*
 import org.lockdown.enforce.*
 import org.lockdown.service.*
-import androidx.compose.ui.geometry.*
-import androidx.compose.ui.semantics.*
 
 @Composable
 fun Ui.Insights(f: Frame) {
@@ -82,8 +82,11 @@ fun Ui.Insights(f: Frame) {
             FlowRow {
                 repeat(30) {
                     val date = today.minusDays(29L - it)
-                    Text(date.dayOfMonth.toString(), Modifier.padding(3.dp).background(color.copy(if (date in calendar) .45f else .04f))
-                        .padding(6.dp).semantics { contentDescription = "$date · ${date in calendar}" })
+                    Text(
+                        date.dayOfMonth.toString(),
+                        Modifier.padding(3.dp).background(color.copy(if (date in calendar) .45f else .04f))
+                            .padding(6.dp).semantics { contentDescription = "$date · ${date in calendar}" }
+                    )
                 }
             }
         }

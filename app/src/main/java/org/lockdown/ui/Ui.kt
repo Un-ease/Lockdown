@@ -1,14 +1,24 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
 package org.lockdown.ui
 
+import android.widget.Toast
+import androidx.biometric.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import java.security.*
+import java.util.Base64
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 import kotlinx.coroutines.*
 import org.lockdown.R
 import org.lockdown.core.policy.*
@@ -16,15 +26,6 @@ import org.lockdown.core.schedule.*
 import org.lockdown.data.*
 import org.lockdown.enforce.*
 import org.lockdown.service.*
-import android.widget.Toast
-import androidx.biometric.*
-import androidx.fragment.app.FragmentActivity
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.text.input.*
-import java.util.Base64
-import java.security.*
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.PBEKeySpec
 
 class Ui(val host: FragmentActivity, val engine: EnforcementCoordinator) {
     val scope get() = engine.scope
@@ -40,7 +41,9 @@ class Ui(val host: FragmentActivity, val engine: EnforcementCoordinator) {
 
     fun runTask(action: suspend () -> Unit) {
         scope.launch {
-            try { action() } catch (e: Exception) {
+            try {
+                action()
+            } catch (e: Exception) {
                 android.util.Log.e("Lockdown", "Action failed", e)
                 message(t(R.string.action_error))
             }
@@ -52,8 +55,7 @@ class Ui(val host: FragmentActivity, val engine: EnforcementCoordinator) {
     }
 
     data class Request(val before: Config, val config: Config?, val stop: Boolean, val onboarding: Boolean)
-    fun edit(f: Frame, config: Config, onboarding: Boolean = false) =
-        submit(Request(f.config, config, false, onboarding))
+    fun edit(f: Frame, config: Config, onboarding: Boolean = false) = submit(Request(f.config, config, false, onboarding))
     fun stop(f: Frame) = submit(Request(f.config, null, true, false))
 
     fun submit(request: Request, approved: Level? = null, pin: String = "") = runTask {
@@ -68,8 +70,10 @@ class Ui(val host: FragmentActivity, val engine: EnforcementCoordinator) {
             val friend = f.options.friend
             if (request.stop && f.s.sessions.any { it.locked }) error("Committed session")
             if (f.on && weakening) {
-                val blocked = level == Level.Locked || (level == Level.Cooldown &&
-                    (f.s.cooldown == null || f.now < f.s.cooldown + wait * MIN)) ||
+                val blocked = level == Level.Locked || (
+                    level == Level.Cooldown &&
+                        (f.s.cooldown == null || f.now < f.s.cooldown + wait * MIN)
+                    ) ||
                     (level == Level.Challenge && approved != level) ||
                     (friend.isNotBlank() && !Pin.matches(pin, friend))
                 if (blocked) {
@@ -77,8 +81,11 @@ class Ui(val host: FragmentActivity, val engine: EnforcementCoordinator) {
                     return@reconcile if (level == Level.Cooldown) f.s.copy(cooldown = f.s.cooldown ?: f.now) else f.s
                 }
             }
-            if (request.stop) f.s.copy(sessions = emptyList(), cooldown = null)
-            else f.s.request(checkNotNull(new), f.now, f.on).copy(onboard = request.onboarding || f.s.onboard)
+            if (request.stop) {
+                f.s.copy(sessions = emptyList(), cooldown = null)
+            } else {
+                f.s.request(checkNotNull(new), f.now, f.on).copy(onboard = request.onboarding || f.s.onboard)
+            }
         }
         withContext(Dispatchers.Main) {
             prompt = if (needs) request else null
@@ -88,13 +95,24 @@ class Ui(val host: FragmentActivity, val engine: EnforcementCoordinator) {
     }
 
     fun authenticate() {
-        val prompt = BiometricPrompt(host, object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { unlock = true }
-            override fun onAuthenticationError(code: Int, error: CharSequence) { message(error.toString()) }
-        })
-        prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(t(R.string.unlock))
-            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or
-                BiometricManager.Authenticators.DEVICE_CREDENTIAL).build())
+        val prompt = BiometricPrompt(
+            host,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    unlock = true
+                }
+                override fun onAuthenticationError(code: Int, error: CharSequence) {
+                    message(error.toString())
+                }
+            }
+        )
+        prompt.authenticate(
+            BiometricPrompt.PromptInfo.Builder().setTitle(t(R.string.unlock))
+                .setAllowedAuthenticators(
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                        BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                ).build()
+        )
     }
 }
 
@@ -116,8 +134,11 @@ object Pin {
 @Composable
 fun Page(content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+        Column(
+            Modifier.widthIn(max = 760.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            content = content
+        )
     }
 }
 
@@ -138,8 +159,10 @@ fun Action(label: String, enabled: Boolean = true, onClick: () -> Unit) {
 
 @Composable
 fun Toggle(label: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, onValueChange = change).padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, onValueChange = change).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(label, Modifier.weight(1f))
         Switch(checked, null, enabled = enabled)
     }
@@ -147,8 +170,13 @@ fun Toggle(label: String, checked: Boolean, enabled: Boolean = true, change: (Bo
 
 @Composable
 fun Field(label: String, value: String, secret: Boolean = false, set: (String) -> Unit) {
-    OutlinedTextField(value, set, Modifier.fillMaxWidth(), label = { Text(label) },
-        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None)
+    OutlinedTextField(
+        value,
+        set,
+        Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None
+    )
 }
 
 @Composable
@@ -180,7 +208,10 @@ fun remaining(delta: Long): String {
 fun time(f: Frame): Long {
     var now by remember(f.now) { mutableLongStateOf(f.now) }
     LaunchedEffect(f.now) {
-        while (true) { delay(1000); now += 1000 }
+        while (true) {
+            delay(1000)
+            now += 1000
+        }
     }
     return now
 }

@@ -1,4 +1,5 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
 package org.lockdown.ui
 
 import androidx.compose.foundation.*
@@ -7,8 +8,11 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.*
 import org.lockdown.R
 import org.lockdown.core.policy.*
@@ -16,9 +20,6 @@ import org.lockdown.core.schedule.*
 import org.lockdown.data.*
 import org.lockdown.enforce.*
 import org.lockdown.service.*
-import androidx.core.graphics.drawable.toBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.semantics.*
 
 @Composable
 fun Ui.AppIcon(pkg: String, size: Int = 42) {
@@ -56,20 +57,26 @@ fun Ui.Apps(f: Frame) {
             Title(t(R.string.apps))
             Choices(profiles.keys.toList(), selected) { selected = it }
             Action(t(R.string.profiles)) { more = !more }
-            if (more) Panel {
-                var new by remember { mutableStateOf("") }
-                Field(t(R.string.new_profile), new) { new = it.trimStart() }
-                Action(t(R.string.add_profile), new.isNotBlank() && new !in profiles) {
-                    edit(f, f.config.copy(profiles = profiles + (new to Profile())))
-                    new = ""
+            if (more) {
+                Panel {
+                    var new by remember { mutableStateOf("") }
+                    Field(t(R.string.new_profile), new) { new = it.trimStart() }
+                    Action(t(R.string.add_profile), new.isNotBlank() && new !in profiles) {
+                        edit(f, f.config.copy(profiles = profiles + (new to Profile())))
+                        new = ""
+                    }
+                    if (selected != "Default") Toggle(t(R.string.inherit), profile.inherit) { save(profile.copy(inherit = it)) }
+                    Strictness(profile.level) { save(profile.copy(level = it)) }
                 }
-                if (selected != "Default") Toggle(t(R.string.inherit), profile.inherit) { save(profile.copy(inherit = it)) }
-                Strictness(profile.level) { save(profile.copy(level = it)) }
             }
             Field(t(R.string.search), query) { query = it }
             Choices(filters, filters[filter]) { filter = filters.indexOf(it) }
             Action(if (reverse) "Z → A" else "A → Z") { reverse = !reverse }
-            if (apps == null) LinearProgressIndicator() else if (showing.isEmpty()) Text(t(R.string.empty))
+            if (apps == null) {
+                LinearProgressIndicator()
+            } else if (showing.isEmpty()) {
+                Text(t(R.string.empty))
+            }
         }
         items(showing, key = { it.pkg }) { app ->
             val pkg = app.pkg
@@ -81,25 +88,43 @@ fun Ui.Apps(f: Frame) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f).clickable { detail = !detail }.padding(vertical = 12.dp)) {
                         Text(app.label, fontWeight = FontWeight.Medium)
-                        Text(if (essential) t(R.string.essential) else if (app.suggest) t(R.string.suggest) else pkg,
-                            style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            if (essential) {
+                                t(R.string.essential)
+                            } else if (app.suggest) {
+                                t(R.string.suggest)
+                            } else {
+                                pkg
+                            },
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
-                    Switch(allowed(pkg), { save(profile.copy(overrides = profile.overrides + (pkg to it))) },
-                        enabled = !essential, modifier = Modifier.semantics { contentDescription = app.label })
+                    Switch(
+                        allowed(pkg),
+                        { save(profile.copy(overrides = profile.overrides + (pkg to it))) },
+                        enabled = !essential,
+                        modifier = Modifier.semantics { contentDescription = app.label }
+                    )
                 }
-                if (detail && !essential) Panel {
-                    Text(pkg)
-                    if (selected != "Default") Action(t(R.string.reset_override)) { save(profile.copy(overrides = profile.overrides - pkg)) }
-                    val o = f.options
-                    var budget by remember { mutableStateOf((o.budgets[pkg] ?: 0).toString()) }
-                    var sites by remember { mutableStateOf(o.domains[pkg].orEmpty().joinToString()) }
-                    Field(t(R.string.budget), budget) { budget = it }
-                    if (pkg in Packages.browsers) Field(t(R.string.sites), sites) { sites = it }
-                    Action(t(R.string.save), budget.toIntOrNull() in 0..1440) {
-                        val domains = sites.split(",").map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
-                        val new = runCatching { o.copy(budgets = if (budget.toInt() == 0) o.budgets - pkg else o.budgets + (pkg to budget.toInt()),
-                            domains = o.domains + (pkg to domains)) }.getOrNull()
-                        if (new != null) edit(f, f.config.copy(options = new)) else message(t(R.string.action_error))
+                if (detail && !essential) {
+                    Panel {
+                        Text(pkg)
+                        if (selected != "Default") Action(t(R.string.reset_override)) { save(profile.copy(overrides = profile.overrides - pkg)) }
+                        val o = f.options
+                        var budget by remember { mutableStateOf((o.budgets[pkg] ?: 0).toString()) }
+                        var sites by remember { mutableStateOf(o.domains[pkg].orEmpty().joinToString()) }
+                        Field(t(R.string.budget), budget) { budget = it }
+                        if (pkg in Packages.browsers) Field(t(R.string.sites), sites) { sites = it }
+                        Action(t(R.string.save), budget.toIntOrNull() in 0..1440) {
+                            val domains = sites.split(",").map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
+                            val new = runCatching {
+                                o.copy(
+                                    budgets = if (budget.toInt() == 0) o.budgets - pkg else o.budgets + (pkg to budget.toInt()),
+                                    domains = o.domains + (pkg to domains)
+                                )
+                            }.getOrNull()
+                            if (new != null) edit(f, f.config.copy(options = new)) else message(t(R.string.action_error))
+                        }
                     }
                 }
             }

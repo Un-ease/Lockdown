@@ -1,4 +1,5 @@
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
 package org.lockdown.ui
 
 import androidx.compose.foundation.*
@@ -7,8 +8,6 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.*
 import org.lockdown.R
 import org.lockdown.core.policy.*
@@ -16,7 +15,6 @@ import org.lockdown.core.schedule.*
 import org.lockdown.data.*
 import org.lockdown.enforce.*
 import org.lockdown.service.*
-
 
 fun minute(m: Int) = "%02d:%02d".format(m / 60, m % 60)
 
@@ -30,12 +28,14 @@ fun Ui.ClockPick(label: String, value: Int, change: (Int) -> Unit) {
 @Composable
 fun Ui.Strictness(level: Level, change: (Level) -> Unit) {
     Choices(Level.entries.map { it.name }, level.name) { change(Level.valueOf(it)) }
-    Text(when (level) {
-        Level.Relaxed -> t(R.string.relaxed_note)
-        Level.Cooldown -> t(R.string.wait_note)
-        Level.Challenge -> t(R.string.type_note)
-        Level.Locked -> t(R.string.locked_note)
-    })
+    Text(
+        when (level) {
+            Level.Relaxed -> t(R.string.relaxed_note)
+            Level.Cooldown -> t(R.string.wait_note)
+            Level.Challenge -> t(R.string.type_note)
+            Level.Locked -> t(R.string.locked_note)
+        }
+    )
 }
 
 @Composable
@@ -102,19 +102,29 @@ fun Ui.Schedules(f: Frame) = Page {
                     commit = date.atMinute(m, f.zone).let { if (it < f.now) date.plusDays(1).atMinute(m, f.zone) else it }
                 }
             }
-            val updated = runCatching { rule.copy(name = name, days = mask, start = start, end = end, smart = smart.toInt(),
-                profile = profile, waitMinutes = wait.toInt(), level = level, peekable = peek, commitAt = commit) }.getOrNull()
-            if (updated == null) Text(t(R.string.invalid))
-            else if (ScheduleEngine.windows(f.now, f.zone, listOf(updated)).any { a ->
-                f.windows.any { b -> a.rule.id != b.rule.id && a.start < b.end && b.start < a.end }
-            }) Text(t(R.string.overlap))
+            val updated = runCatching {
+                rule.copy(
+                    name = name, days = mask, start = start, end = end, smart = smart.toInt(),
+                    profile = profile, waitMinutes = wait.toInt(), level = level, peekable = peek, commitAt = commit
+                )
+            }.getOrNull()
+            if (updated == null) {
+                Text(t(R.string.invalid))
+            } else if (ScheduleEngine.windows(f.now, f.zone, listOf(updated)).any { a ->
+                    f.windows.any { b -> a.rule.id != b.rule.id && a.start < b.end && b.start < a.end }
+                }
+            ) {
+                Text(t(R.string.overlap))
+            }
             Action(t(R.string.save), updated != null) {
                 edit(f, f.config.copy(rules = rules.filterNot { it.id == rule.id } + updated!!))
                 editing = null
             }
-            if (rule in rules) Action(t(R.string.delete)) {
-                edit(f, f.config.copy(rules = rules - rule))
-                editing = null
+            if (rule in rules) {
+                Action(t(R.string.delete)) {
+                    edit(f, f.config.copy(rules = rules - rule))
+                    editing = null
+                }
             }
         }
     }
