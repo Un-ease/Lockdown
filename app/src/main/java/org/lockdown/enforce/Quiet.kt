@@ -13,7 +13,8 @@ suspend fun quiet(context: Context, store: Store, f: Frame) {
         val p = nm.notificationPolicy
         store.update { it.copy(oldFilter = nm.currentInterruptionFilter,
             oldPolicy = listOf(p.priorityCategories, p.priorityCallSenders, p.priorityMessageSenders, p.suppressedVisualEffects)) }
-        nm.notificationPolicy = Policy(Policy.PRIORITY_CATEGORY_CALLS or Policy.PRIORITY_CATEGORY_ALARMS,
+        val alarms = if (android.os.Build.VERSION.SDK_INT >= 28) Policy.PRIORITY_CATEGORY_ALARMS else 0
+        nm.notificationPolicy = Policy(Policy.PRIORITY_CATEGORY_CALLS or alarms,
             Policy.PRIORITY_SENDERS_STARRED, Policy.PRIORITY_SENDERS_STARRED)
         nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
     } else if ((!f.on || !f.options.dnd) && s.oldFilter != null) {

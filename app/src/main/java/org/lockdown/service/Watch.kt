@@ -13,6 +13,11 @@ class Watch : Service() {
     @Inject lateinit var coordinator: EnforcementCoordinator
     private val live = Tick()
     private val installs = Tick()
+    private val wake = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == "com.android.deskclock.ALARM_DISMISS") coordinator.scope.launch { coordinator.reconcile(wake = true) }
+        }
+    }
     private var job: Job? = null
     override fun onBind(intent: Intent?) = null
     override fun onCreate() {
@@ -30,6 +35,8 @@ class Watch : Service() {
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(installs, packages, RECEIVER_NOT_EXPORTED)
         else registerReceiver(installs, packages)
+        val dismiss = IntentFilter("com.android.deskclock.ALARM_DISMISS")
+        androidx.core.content.ContextCompat.registerReceiver(this, wake, dismiss, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
         job = coordinator.scope.launch {
             while (isActive) {
                 val f = coordinator.reconcile()
@@ -42,6 +49,7 @@ class Watch : Service() {
         job?.cancel()
         unregisterReceiver(live)
         unregisterReceiver(installs)
+        unregisterReceiver(wake)
         super.onDestroy()
     }
 }

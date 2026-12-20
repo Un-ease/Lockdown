@@ -51,7 +51,7 @@ class MainActivity : FragmentActivity() {
             "org.lockdown.STATS" -> ui.route = "Stats"
             "org.lockdown.FOCUS25", "org.lockdown.FOCUS60" -> {
                 val minutes = if (intent.action.orEmpty().endsWith("25")) 25 else 60
-                ui.runTask { engine.focus(minutes) }
+                ui.runTask { if (engine.store.get().onboard) engine.focus(minutes) }
             }
         }
     }

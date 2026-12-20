@@ -94,6 +94,7 @@ data class Snapshot(
     val cooldown: Long? = null,
     val suspended: Set<String> = emptySet(),
     val hidden: Set<String> = emptySet(),
+    val hiddenInstalls: Map<String, Long> = emptyMap(),
     val applied: Set<String> = emptySet(),
     val oldFilter: Int? = null,
     val oldPolicy: List<Int> = emptyList(),

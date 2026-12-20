@@ -76,7 +76,12 @@ class Guard : AccessibilityService() {
             val allowed = id != null && domains.isNotEmpty() && soft.domainAllowed(
                 root.findAccessibilityNodeInfosByViewId("$pkg:id/$id").firstOrNull()?.text?.toString(), domains)
             val decision = f.decision(pkg, allowed)
-            val sensitive = f.options.protect && current == pkg && soft.sensitive(pkg, screen)
+            val settings = pkg == "com.android.settings" || "packageinstaller" in pkg || "permissioncontroller" in pkg
+            val ownDetails = settings && root.findAccessibilityNodeInfosByText(getString(org.lockdown.R.string.app_name)).isNotEmpty() &&
+                listOf("Force stop", "Uninstall", "Clear storage", "Disable", "Remove access").any {
+                    root.findAccessibilityNodeInfosByText(it).isNotEmpty()
+                }
+            val sensitive = f.options.protect && (ownDetails || (current == pkg && soft.sensitive(pkg, screen)))
             if (decision.blocked || sensitive) {
                 if (elapsed - last < 1200) {
                     handler.postDelayed(scan, 1250)

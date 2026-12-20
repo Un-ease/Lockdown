@@ -13,13 +13,17 @@ class Mute : NotificationListenerService() {
     @Inject lateinit var coordinator: EnforcementCoordinator
 
     override fun onListenerConnected() {
-        connected = true
+        instance = this
         coordinator.sync()
-        activeNotifications?.forEach { onNotificationPosted(it) }
+        sweep()
+    }
+
+    fun sweep() {
+        runCatching { activeNotifications?.forEach { onNotificationPosted(it) } }
     }
 
     override fun onListenerDisconnected() {
-        connected = false
+        instance = null
         coordinator.sync()
     }
 
@@ -39,5 +43,13 @@ class Mute : NotificationListenerService() {
         }
     }
 
-    companion object { @Volatile var connected = false }
+    override fun onDestroy() {
+        instance = null
+        super.onDestroy()
+    }
+
+    companion object {
+        @Volatile var instance: Mute? = null
+        val connected get() = instance != null
+    }
 }

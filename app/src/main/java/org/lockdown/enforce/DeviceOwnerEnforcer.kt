@@ -33,17 +33,22 @@ class DeviceOwnerEnforcer @Inject constructor(
             runCatching { c.packageManager.getApplicationInfo(it, 0).flags and 1 == 0 }.getOrDefault(it in s.hidden)
         } else emptySet()
         // Write the restoration journal before touching Android. All policy calls are idempotent.
-        store.update { it.copy(suspended = it.suspended + targets, hidden = it.hidden + hide, applied = it.applied + restrictions) }
+        val identities = (hide - s.hidden).mapNotNull { pkg ->
+            runCatching { pkg to c.packageManager.getPackageInfo(pkg, 0).firstInstallTime }.getOrNull()
+        }.toMap()
+        store.update { it.copy(suspended = it.suspended + targets, hidden = it.hidden + hide,
+            applied = it.applied + restrictions, hiddenInstalls = it.hiddenInstalls + identities) }
         for (key in s.applied - restrictions) dpm.clearUserRestriction(admin, key)
         for (pkg in s.hidden - hide) {
             if (dpm.isApplicationHidden(admin, pkg)) check(dpm.setApplicationHidden(admin, pkg, false))
         }
-        val restore = (s.suspended - targets).filter { c.packageManager.getLaunchIntentForPackage(it) != null ||
+        val restore = ((s.suspended + s.hidden) - targets).filter { c.packageManager.getLaunchIntentForPackage(it) != null ||
             runCatching { c.packageManager.getApplicationInfo(it, 0) }.isSuccess }
         val failed = if (restore.isEmpty()) emptySet() else
             dpm.setPackagesSuspended(admin, restore.toTypedArray(), false).toSet()
-        val exempt = if (targets.isEmpty()) emptySet() else
-            dpm.setPackagesSuspended(admin, targets.toTypedArray(), true).toSet()
+        val visible = targets - s.hidden.intersect(hide)
+        val exempt = if (visible.isEmpty()) emptySet() else
+            dpm.setPackagesSuspended(admin, visible.toTypedArray(), true).toSet()
         val hidden = hide.filterTo(mutableSetOf()) { dpm.isApplicationHidden(admin, it) || dpm.setApplicationHidden(admin, it, true) }
         dpm.setUninstallBlocked(admin, c.packageName, frame.on)
         if (frame.on) {
@@ -62,7 +67,7 @@ class DeviceOwnerEnforcer @Inject constructor(
     companion object {
         val keys = setOf(UserManager.DISALLOW_FACTORY_RESET, UserManager.DISALLOW_SAFE_BOOT,
             UserManager.DISALLOW_UNINSTALL_APPS, UserManager.DISALLOW_APPS_CONTROL, UserManager.DISALLOW_ADD_USER,
-            UserManager.DISALLOW_DEBUGGING_FEATURES, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES,
-            UserManager.DISALLOW_USER_SWITCH)
+            UserManager.DISALLOW_DEBUGGING_FEATURES, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES) +
+            (if (android.os.Build.VERSION.SDK_INT >= 28) setOf(UserManager.DISALLOW_USER_SWITCH) else emptySet())
     }
 }

@@ -84,7 +84,11 @@ class EnforcementCoordinator @Inject constructor(
             missing = missing && elapsed > 120000)
         store.update { s }
         val current = build(s)
+        val prior = frame.value
         frame.value = current
+        if (current.on && (prior?.active != current.active || prior.s.passes != s.passes || prior.config != s.config)) {
+            Mute.instance?.sweep()
+        }
         arm(current, elapsed)
         val nm = c.getSystemService(NotificationManager::class.java)
         val critical = missing || !Mute.connected || !nm.areNotificationsEnabled() ||
@@ -138,13 +142,22 @@ class EnforcementCoordinator @Inject constructor(
     }
 
     suspend fun packageChange(pkg: String, added: Boolean) {
+        var installed = added
         reconcile { f ->
+            val hiddenTime = f.s.hiddenInstalls[pkg]
+            if (hiddenTime != null) {
+                val sameInstall = runCatching { c.packageManager.getPackageInfo(pkg, 0).firstInstallTime }.getOrNull() == hiddenTime
+                if (sameInstall || (!added && pkg in f.s.hidden)) {
+                    installed = false
+                    return@reconcile f.s
+                }
+            }
             fun clean(config: Config) = config.copy(profiles = config.profiles.mapValues { it.value.copy(overrides = it.value.overrides - pkg) },
                 options = config.options.copy(budgets = config.options.budgets - pkg, domains = config.options.domains - pkg))
-            f.s.copy(config = clean(f.config), pending = f.s.pending?.let { it.copy(config = clean(it.config)) },
+            f.s.copy(hiddenInstalls = f.s.hiddenInstalls - pkg, config = clean(f.config), pending = f.s.pending?.let { it.copy(config = clean(it.config)) },
                 passes = f.s.passes.filterNot { it.pkg == pkg })
         }
-        if (added && pkg !in Packages.essential(c)) Notices.send(c, 3, Notices.base(c, c.getString(R.string.new_app, pkg)).build())
+        if (installed && pkg !in Packages.essential(c)) Notices.send(c, 3, Notices.base(c, c.getString(R.string.new_app, pkg)).build())
     }
 
     suspend fun requestRemoval() {
