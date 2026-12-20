@@ -1,0 +1,22 @@
+[plugins]
+android = { id="com.android.application", version="8.13.2" }
+kotlin = { id="org.jetbrains.kotlin.android", version="2.2.21" }
+compose = { id="org.jetbrains.kotlin.plugin.compose", version="2.2.21" }
+ksp = { id="com.google.devtools.ksp", version="2.2.21-2.0.4" }
+hilt = { id="com.google.dagger.hilt.android", version="2.57.2" }
+serialization = { id="org.jetbrains.kotlin.plugin.serialization", version="2.2.21" }
+[libraries]
+junit="junit:junit:4.13.2"
+json="org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0"
+room="androidx.room:room-ktx:2.8.4"
+roomCompiler="androidx.room:room-compiler:2.8.4"
+store="androidx.datastore:datastore-preferences:1.1.7"
+hilt="com.google.dagger:hilt-android:2.57.2"
+hiltCompiler="com.google.dagger:hilt-compiler:2.57.2"
+composeBom="androidx.compose:compose-bom:2025.10.01"
+material.module="androidx.compose.material3:material3"
+activity="androidx.activity:activity-compose:1.11.0"
+navigation="androidx.navigation:navigation-compose:2.9.5"
+glance="androidx.glance:glance-appwidget:1.1.1"
+robolectric="org.robolectric:robolectric:4.16"
+turbine="app.cash.turbine:turbine:1.2.1"
