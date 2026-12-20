@@ -30,6 +30,7 @@ dependencies {
     implementation(platform(libs.composeBom))
     implementation(libs.activity)
     implementation(libs.material)
+    implementation(libs.glance)
     implementation(libs.icons)
     implementation(libs.navigation)
     implementation(libs.biometric)

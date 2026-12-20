@@ -157,4 +157,26 @@
     <string name="owner_guide">Enable USB debugging, authorize your computer, install Lockdown, then run this command from the computer.</string>
     <string name="end_continuous">End continuous schedules and remove hard mode</string>
     <string name="finish_remove">Finish removing hard mode</string>
+
+    <string name="tile_status">Status</string>
+    <string name="tile_focus">Focus now</string>
+    <string name="widget_desc">Focus countdown and quick session</string>
+    <string name="tile_next">Next block · %1$s</string>
+    <string name="shortcut25">Focus 25m</string>
+    <string name="shortcut60">Focus 1h</string>
+    <string name="summary_counts">%1$d attempts · %2$d passes · %3$d peeks</string>
+    <string name="focus_minutes">%1$d minutes focused · %2$d completed sessions</string>
+    <string name="save_time">Estimated time saved · %1$d min</string>
+    <string name="longest">Longest streak · %1$d days</string>
+    <string name="adherence">Schedule adherence · %1$d%% of scheduled blocks without a pass or early stop</string>
+    <string name="milestone">Milestone · %1$d days</string>
+    <string name="until_next">%1$d min left</string>
+
+    <string name="daily">Attempts per day</string>
+    <string name="by_hour">Attempts by hour</string>
+    <string name="top">Top blocked apps</string>
+    <string name="past_passes">Pass history</string>
+
+    <string name="periods">Today Week Month</string>
+    <string name="peek_time">Peek time · %1$d seconds</string>
 </resources>

@@ -126,6 +126,7 @@ fun Ui.Root() = Theme {
                         "Health" -> Health(f)
                         "Owner" -> Owner(f)
                         "Stop" -> Page { Action(t(R.string.stop)) { stop(f); go("Home") } }
+                        "Stats" -> Insights(f)
                         else -> History(page)
                     }
                 } }

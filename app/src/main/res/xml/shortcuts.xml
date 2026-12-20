@@ -1,0 +1,11 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="FOCUS25" android:shortcutShortLabel="@string/shortcut25" android:icon="@drawable/ic_lock">
+        <intent android:action="org.lockdown.FOCUS25" android:targetPackage="org.lockdown" android:targetClass="org.lockdown.ui.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="FOCUS60" android:shortcutShortLabel="@string/shortcut60" android:icon="@drawable/ic_lock">
+        <intent android:action="org.lockdown.FOCUS60" android:targetPackage="org.lockdown" android:targetClass="org.lockdown.ui.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="STATS" android:shortcutShortLabel="@string/stats" android:icon="@drawable/ic_lock">
+        <intent android:action="org.lockdown.STATS" android:targetPackage="org.lockdown" android:targetClass="org.lockdown.ui.MainActivity"/>
+    </shortcut>
+</shortcuts>

@@ -59,6 +59,7 @@ class Tick : BroadcastReceiver() {
                     !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
                     coordinator.packageChange(pkg, action == Intent.ACTION_PACKAGE_ADDED)
                 } else if (action == "focus30") coordinator.focus(30)
+                else if (action == "quick" && coordinator.store.get().onboard) coordinator.focus(coordinator.store.get().config.options.quick)
                 else coordinator.reconcile(wake = action == Intent.ACTION_USER_PRESENT ||
                     action == "com.android.deskclock.ALARM_DISMISS")
                 if (coordinator.store.get().onboard) runCatching { c.startForegroundService(Intent(c, Watch::class.java)) }

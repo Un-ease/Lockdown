@@ -50,6 +50,8 @@ class EnforcementCoordinator @Inject constructor(
         fun build(s: Snapshot) = Frame(s, now, zone, essential)
         var s = change(build(old))
         if (!s.seeded && unlocked) {
+            val restored = store.restoreConfig()
+            if (restored != null) s = s.copy(config = restored, onboard = true)
             val p = s.config.profiles.getValue("Default")
             s = s.copy(seeded = true, config = s.config.copy(profiles = s.config.profiles +
                 ("Default" to p.copy(overrides = Packages.seed(c) + p.overrides))))
@@ -62,6 +64,14 @@ class EnforcementCoordinator @Inject constructor(
         if (date.toString() != s.peekDay) s = s.copy(peekDay = date.toString(), used = emptyMap())
         s = s.applyPending(now, build(s).on)
         val f = build(s)
+        val tracked = f.active.filterNot { it.rule.id.startsWith("focus:") }.associate { it.rule.id to it.end }
+        for ((id, end) in old.tracked) if (id !in tracked) {
+            val kind = if (now >= end && id !in old.interrupted) "adherent" else "interrupted"
+            store.dao.log(Event(kind, minOf(now, end), id))
+        }
+        val interrupted = if (s.passes.any { now in it.start until it.end }) tracked.keys
+            else old.interrupted.intersect(tracked.keys)
+        s = s.copy(tracked = tracked, interrupted = interrupted)
         val since = old.activeSince
         if (!f.on && since != null) {
             val end = minOf(old.anchor?.until ?: now, now)
@@ -88,6 +98,18 @@ class EnforcementCoordinator @Inject constructor(
         if (s.removal != null && wall - s.lastReminder >= 6 * 60 * MIN) {
             Notices.send(c, 4, Notices.base(c, c.getString(R.string.reminder)).setContentIntent(c.openIntent("Owner")).build())
             store.update { it.copy(lastReminder = wall) }
+        }
+        if (unlocked && s.onboard) {
+            store.backup(current.config)
+            runCatching { updateSurfaces(c, current) }.onFailure { android.util.Log.w("Lockdown", "Widget", it) }
+            val week = BlockPolicy.weekStart(now, zone, 1)
+            if (f.options.summary && s.lastSummary < week) {
+                if (s.lastSummary > 0) {
+                    val count = store.dao.attempts(week.local(zone).minusWeeks(1).toInstant().toEpochMilli(), week)
+                    Notices.send(c, 5, Notices.base(c, c.getString(R.string.weekly, count)).setContentIntent(c.openIntent("Stats")).build())
+                }
+                store.update { it.copy(lastSummary = now) }
+            }
         }
         store.dao.purge(if (f.options.digest) wall - 7 * DAY else Long.MAX_VALUE)
         current

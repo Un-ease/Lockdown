@@ -32,6 +32,8 @@ interface Records {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(row: PolicyRecord)
     @Insert suspend fun log(event: Event)
     @Query("SELECT * FROM Event ORDER BY time DESC") fun events(): Flow<List<Event>>
+    @Query("SELECT COUNT(*) FROM Event WHERE kind='block' AND time >= :start AND time < :end")
+    suspend fun attempts(start: Long, end: Long): Int
     @Query("DELETE FROM Event WHERE kind='digest' AND time < :before") suspend fun purge(before: Long)
 }
 
@@ -58,6 +60,18 @@ class Store @Inject constructor(
 
     suspend fun appearance(mode: String, buzz: Boolean) {
         context.preferences.edit { it[theme] = mode; it[haptics] = buzz }
+    }
+
+    private val portable get() = context.getSharedPreferences("portable", Context.MODE_PRIVATE)
+
+    fun restoreConfig(): Config? = portable.getString("config", null)?.let {
+        runCatching { codec.decodeFromString<Config>(it) }.getOrNull()
+    }
+
+    fun backup(config: Config) {
+        val safe = config.copy(options = config.options.copy(contact = "", friend = ""))
+        val text = codec.encodeToString(safe)
+        if (portable.getString("config", null) != text) portable.edit().putString("config", text).apply()
     }
 
     suspend fun get() = state.value ?: update { it }

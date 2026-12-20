@@ -88,6 +88,8 @@ data class Snapshot(
     val anchor: Anchor? = null,
     val anchorZone: String? = null,
     val activeSince: Long? = null,
+    val tracked: Map<String, Long> = emptyMap(),
+    val interrupted: Set<String> = emptySet(),
     val removal: Long? = null,
     val cooldown: Long? = null,
     val suspended: Set<String> = emptySet(),

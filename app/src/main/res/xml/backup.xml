@@ -1,0 +1,1 @@
+<full-backup-content><include domain="sharedpref" path="portable.xml"/><include domain="file" path="datastore/appearance.preferences_pb"/></full-backup-content>
