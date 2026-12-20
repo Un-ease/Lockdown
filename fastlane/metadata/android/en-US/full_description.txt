@@ -1,0 +1,5 @@
+Choose the apps that remain available when you need to focus. Schedule mornings and overnight windows, start a quick session or alternate work and breaks.
+
+Accessibility checks foreground apps. Optional notification access snoozes distractions. Optional Device Owner mode suspends launchable apps on a device you manage. Read the recovery guide before provisioning.
+
+No accounts, analytics or Internet permission. Optional SMS alerts may incur carrier fees.

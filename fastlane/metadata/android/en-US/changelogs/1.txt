@@ -1,0 +1,1 @@
+Initial release with schedules, profiles, quick sessions, optional owner enforcement, local insights and home screen controls.
