@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation.compose.*
 import dagger.hilt.android.AndroidEntryPoint
@@ -99,7 +100,21 @@ fun Ui.Root() = Theme {
     val state by engine.frame.collectAsState()
     val f = state
     if (f == null) {
-        Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+        var retry by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            delay(5000)
+            retry = true
+        }
+        Box(Modifier.fillMaxSize(), Alignment.Center) {
+            if (retry) {
+                Column {
+                    Text(t(R.string.failed))
+                    Action(t(R.string.retry)) { engine.sync() }
+                }
+            } else {
+                CircularProgressIndicator()
+            }
+        }
         return@Theme
     }
     val nav = rememberNavController()
@@ -149,7 +164,7 @@ fun Ui.Root() = Theme {
                                         }
                                     }
                                     "Stats" -> Insights(f)
-                                    else -> History(page)
+                                    else -> Digest(f)
                                 }
                             }
                         }
@@ -173,12 +188,18 @@ fun Ui.Root() = Theme {
 }
 
 @Composable
-fun Ui.History(page: String) = Page {
-    Title(if (page == "Digest") t(R.string.digest) else t(R.string.stats))
+fun Ui.Digest(f: Frame) {
     val events by store.dao.events().collectAsState(emptyList())
-    val items = events.filter { (it.kind == "digest") == (page == "Digest") }
-    if (items.isEmpty()) Text(t(R.string.empty))
-    items.forEach { e ->
-        Text(listOf(e.time.hm(), e.kind, e.pkg, e.detail).joinToString("  "))
+    val alerts = events.filter { it.kind == "digest" }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Title(t(R.string.digest)) }
+        if (alerts.isEmpty()) item { Text(t(R.string.empty)) }
+        items(alerts, key = { it.id }) { e ->
+            Panel {
+                Text(e.pkg, style = MaterialTheme.typography.titleSmall)
+                Text(e.detail)
+                Text(e.time.local(f.zone).toLocalDate().toString() + " · " + e.time.hm(f.zone))
+            }
+        }
     }
 }

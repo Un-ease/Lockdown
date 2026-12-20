@@ -29,9 +29,10 @@ import org.lockdown.service.*
 fun Ui.Home(f: Frame) = Page {
     Title(t(R.string.app_name))
     val now = time(f)
+    val since = remember(f.until, f.on) { f.s.activeSince ?: f.now }
     val progress by animateFloatAsState(
         ((f.until ?: now) - now).coerceAtLeast(0).toFloat() /
-            ((f.until ?: now) - (f.s.activeSince ?: f.now)).coerceAtLeast(1),
+            ((f.until ?: now) - since).coerceAtLeast(1),
         label = "remaining"
     )
     Panel {
@@ -41,9 +42,13 @@ fun Ui.Home(f: Frame) = Page {
         }
         Title(host.status(f))
         Text(f.active.joinToString { it.rule.name }.ifEmpty { f.windows.firstOrNull()?.rule?.name.orEmpty() })
+        f.windows.firstOrNull { it.start > (if (f.on) f.until!! else f.now) }?.let {
+            Text(t(R.string.tile_next, it.start.local(f.zone).toLocalDate().toString() + " " + it.start.hm(f.zone)))
+        }
         if (f.on) Action(t(R.string.emergency)) { pass = "" }
     }
-    if (!Guard.connected || !Mute.connected) Action(t(R.string.missing)) { go("Health") }
+    val needsAttention by engine.needsAttention.collectAsState()
+    if (needsAttention) Action(t(R.string.missing)) { go("Health") }
     Panel {
         Title(t(R.string.focus_now))
         var locked by remember { mutableStateOf(false) }

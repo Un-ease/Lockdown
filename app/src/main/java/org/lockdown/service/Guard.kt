@@ -89,7 +89,7 @@ class Guard : AccessibilityService() {
             val decision = f.decision(pkg, allowed)
             val settings = pkg == "com.android.settings" || "packageinstaller" in pkg || "permissioncontroller" in pkg
             val ownDetails = settings && root.findAccessibilityNodeInfosByText(getString(org.lockdown.R.string.app_name)).isNotEmpty() &&
-                listOf("Force stop", "Uninstall", "Clear storage", "Disable", "Remove access").any {
+                getString(org.lockdown.R.string.sensitive_actions).split("|").any {
                     root.findAccessibilityNodeInfosByText(it).isNotEmpty()
                 }
             val sensitive = f.options.protect && (ownDetails || (current == pkg && soft.sensitive(pkg, screen)))

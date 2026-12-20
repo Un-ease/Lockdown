@@ -179,4 +179,13 @@
 
     <string name="periods">Today Week Month</string>
     <string name="peek_time">Peek time · %1$d seconds</string>
+
+    <string name="retry">Retry</string>
+    <string name="sensitive_actions">Force stop|Uninstall|Clear storage|Disable|Remove access</string>
+
+    <string name="levels">Relaxed|Cooldown|Challenge|Locked</string>
+    <string name="themes">System|Light|Dark</string>
+    <string name="ascending">A → Z</string>
+    <string name="descending">Z → A</string>
+    <string name="restrictions">Prevent factory reset from Settings|Prevent safe boot|Prevent uninstalling apps|Prevent force stop and clearing app data|Prevent adding users|Disable USB debugging|Prevent installing from unknown sources|Prevent switching users</string>
 </resources>

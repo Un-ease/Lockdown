@@ -91,6 +91,7 @@ data class Snapshot(
     val tracked: Map<String, Long> = emptyMap(),
     val interrupted: Set<String> = emptySet(),
     val removal: Long? = null,
+    val deadlineClock: Anchor? = null,
     val cooldown: Long? = null,
     val suspended: Set<String> = emptySet(),
     val hidden: Set<String> = emptySet(),
@@ -109,6 +110,20 @@ data class Snapshot(
             return copy(pending = Pending(new, now, config.options.delay))
         }
         return copy(config = new, pending = null, cooldown = null)
+    }
+
+    // Keep slow exits and cooling periods on elapsed time even when no schedule is active.
+    fun alignDeadlines(now: Long, elapsed: Long, boot: Int): Snapshot {
+        val prior = deadlineClock
+        if (prior == null || prior.boot != boot || elapsed < prior.elapsed) return this
+        val shift = now - prior.wall - (elapsed - prior.elapsed)
+        if (kotlin.math.abs(shift) <= 2000) return this
+        return copy(
+            pending = pending?.copy(requested = pending.requested + shift),
+            removal = removal?.plus(shift),
+            cooldown = cooldown?.plus(shift),
+            lastReminder = if (lastReminder == 0L) 0 else lastReminder + shift
+        )
     }
 
     fun applyPending(now: Long, active: Boolean): Snapshot {

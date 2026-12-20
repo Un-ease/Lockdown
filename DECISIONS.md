@@ -7,7 +7,7 @@ Use API 36 for compile and target because the user's phone runs Android 16. Mini
 - Day bits run Monday through Sunday from 1 to 64. Endpoints are exclusive. The start date owns the whole interval, even after midnight. Local times in a DST gap move forward by the gap. Repeated local times use the earlier offset.
 - All overlapping rules must allow an app. Evaluate again at each constituent edge even if the union stays active. The preview covers seven local days. A continuous weekly block has no reliable end beyond the preview horizon.
 - Smart morning uses the logical day containing the scheduled end. Before observing a wake it waits up to the next logical boundary. Future previews use the fixed end. Waking before the window counts within that logical day.
-- A session uses elapsed durations. A clock anchor tolerates two seconds of drift. A reboot starts a new elapsed-time epoch.
+- A session uses elapsed durations. A clock anchor tolerates two seconds of drift. Keep cooling, removal and cooldown deadlines on elapsed time within the current boot. A reboot starts a new elapsed-time epoch. Wall time is needed across boots.
 - Default profiles can grant packages. An explicit child denial wins over inherited permission. Essential packages always win. A pass overrides all active schedules for its scope. Peeking requires every denying rule to permit it.
 
 ## Storage
@@ -18,7 +18,7 @@ Room stores one serialized policy snapshot so a process can never read half an i
 
 - Device Owner manages launchable packages, including those previously hidden by this app. Suspending arbitrary headless packages risks disabling phone and system infrastructure. Android can exempt some packages. Leave system components visible; only hide requested non-system targets. The public DevicePolicyManager suspension API takes no dialog object. Use the admin support message, not kiosk lock task.
 - Reading an address bar is experimental. Delegate configured browser and peek exceptions to a connected Guard. Without Guard the owner suspends them. The listener snoozes clearable alerts with cancel as fallback. A listener cannot always prevent the first sound. On Android 15+ DND changes use an implicit rule.
-- The warning notification opens accessibility settings on tap. Background activity launches and restarting a revoked service are restricted. Broken permission states remain repairable from Health. The stock alarm dismissal action is not universal. Prefer USER_PRESENT.
+- The warning notification opens accessibility settings on tap. Background activity launches and restarting a revoked service are restricted. Broken permission states remain repairable from Health. The stock alarm dismissal action is not universal. Prefer USER_PRESENT. Treat the clock app dismissal broadcast as a best-effort signal, since Android does not authenticate a universal alarm dismissal event.
 - Use a 15-minute maximum watchdog interval plus a sticky foreground service. Alarm quotas still apply. Reevaluate package state even if the broadcast is delayed. Freeze the schedule zone for the current merged window when timezone changes.
 
 ## UI and recovery

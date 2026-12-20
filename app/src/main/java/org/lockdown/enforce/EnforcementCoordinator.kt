@@ -34,6 +34,7 @@ class EnforcementCoordinator @Inject constructor(
         }
     )
     val frame = MutableStateFlow<Frame?>(null)
+    val needsAttention = MutableStateFlow(false)
     private val lock = Mutex()
     private val alarms get() = c.getSystemService(AlarmManager::class.java)
     private val boot get() = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
@@ -47,8 +48,9 @@ class EnforcementCoordinator @Inject constructor(
         val elapsed = SystemClock.elapsedRealtime()
         val wall = clock.millis()
         val n = boot
-        val old = store.get()
-        val now = old.anchor?.effective(wall, elapsed, n) ?: wall
+        val saved = store.get()
+        val now = saved.anchor?.effective(wall, elapsed, n) ?: wall
+        val old = saved.alignDeadlines(now, elapsed, n)
         val zone = old.anchorZone?.takeIf { now < (old.anchor?.until ?: 0) }?.let(ZoneId::of) ?: ZoneId.systemDefault()
         val essential = Packages.essential(c)
         fun build(s: Snapshot) = Frame(s, now, zone, essential)
@@ -100,6 +102,8 @@ class EnforcementCoordinator @Inject constructor(
             anchor = if (f.on) Anchor(now, elapsed, n, f.until!!) else null,
             anchorZone = if (f.on) zone.id else null,
             activeSince = if (f.on) since ?: now else null,
+            cooldown = if (f.on) s.cooldown else null,
+            deadlineClock = if (s.pending != null || s.removal != null || s.cooldown != null) Anchor(now, elapsed, n, now) else null,
             missing = missing && elapsed > 120000
         )
         store.update { s }
@@ -112,16 +116,18 @@ class EnforcementCoordinator @Inject constructor(
         arm(current, elapsed)
         val nm = c.getSystemService(NotificationManager::class.java)
         val critical = missing || !Mute.connected || !nm.areNotificationsEnabled() ||
+            (current.options.dnd && !nm.isNotificationPolicyAccessGranted) ||
             (Build.VERSION.SDK_INT >= 31 && !alarms.canScheduleExactAlarms()) ||
             !c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
-        if (s.onboard && critical) Notices.warn(c, missing) else nm.cancel(2)
+        needsAttention.value = s.onboard && critical
+        if (needsAttention.value) Notices.warn(c, missing) else nm.cancel(2)
         if (s.onboard) Notices.send(c, 1, Notices.status(c, current))
         soft.reconcile(current)
         runCatching { owner.reconcile(current) }.onFailure { Notices.warn(c) }
         if (unlocked) runCatching { quiet(c, store, current) }.onFailure { Notices.warn(c) }
-        if (s.removal != null && wall - s.lastReminder >= 6 * 60 * MIN) {
+        if (s.removal != null && now - s.lastReminder >= 6 * 60 * MIN) {
             Notices.send(c, 4, Notices.base(c, c.getString(R.string.reminder)).setContentIntent(c.openIntent("Owner")).build())
-            store.update { it.copy(lastReminder = wall) }
+            store.update { it.copy(lastReminder = now) }
         }
         if (unlocked && s.onboard) {
             store.backup(current.config)
@@ -192,14 +198,14 @@ class EnforcementCoordinator @Inject constructor(
     }
 
     suspend fun requestRemoval() {
-        val f = reconcile { it.s.copy(removal = it.s.removal ?: clock.millis()) }
+        val f = reconcile { it.s.copy(removal = it.s.removal ?: it.now) }
         Notices.sms(c, f.options.contact, R.string.alert_remove)
     }
 
     // If a repeating union has no gap for a full week, explicitly end that schedule first.
     suspend fun remove(endContinuous: Boolean = false) {
         reconcile { f ->
-            check(clock.millis() - checkNotNull(f.s.removal) >= DAY)
+            check(f.now - checkNotNull(f.s.removal) >= DAY)
             if (endContinuous && f.on && f.until!! >= f.now + 7 * DAY && f.s.sessions.isEmpty()) {
                 f.s.copy(config = f.config.copy(rules = f.config.rules.map { it.copy(enabled = false) }), pending = null)
             } else {
@@ -208,7 +214,7 @@ class EnforcementCoordinator @Inject constructor(
         }
         lock.withLock {
             val f = checkNotNull(frame.value)
-            check(!f.on && clock.millis() - checkNotNull(f.s.removal) >= DAY)
+            check(!f.on && f.now - checkNotNull(f.s.removal) >= DAY)
             owner.reconcile(f)
             val s = store.get()
             check(s.hidden.isEmpty() && s.suspended.isEmpty() && s.applied.isEmpty())

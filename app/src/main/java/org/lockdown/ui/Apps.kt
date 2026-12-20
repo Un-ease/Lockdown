@@ -71,7 +71,7 @@ fun Ui.Apps(f: Frame) {
             }
             Field(t(R.string.search), query) { query = it }
             Choices(filters, filters[filter]) { filter = filters.indexOf(it) }
-            Action(if (reverse) "Z → A" else "A → Z") { reverse = !reverse }
+            Action(t(if (reverse) R.string.descending else R.string.ascending)) { reverse = !reverse }
             if (apps == null) {
                 LinearProgressIndicator()
             } else if (showing.isEmpty()) {

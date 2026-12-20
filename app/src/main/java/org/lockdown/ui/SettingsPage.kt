@@ -32,7 +32,8 @@ fun Ui.SettingsPage(f: Frame) = Page {
     Action(t(R.string.health)) { go("Health") }
     Action(t(R.string.owner)) { go("Owner") }
     val appearance by store.appearance.collectAsState("System" to true)
-    Choices(listOf("System", "Light", "Dark"), appearance.first) { runTask { store.appearance(it, appearance.second) } }
+    val themes = t(R.string.themes).split("|")
+    Choices(themes, appearance.first) { runTask { store.appearance(it, appearance.second) } }
     Toggle(t(R.string.haptics), appearance.second) { runTask { store.appearance(appearance.first, it) } }
     val pending = f.s.pending
     if (pending != null) {
@@ -166,8 +167,9 @@ fun Ui.Owner(f: Frame) = Page {
     if (owner) {
         val o = f.options
         Text(t(R.string.danger))
-        DeviceOwnerEnforcer.keys.forEach { key ->
-            Toggle(key.replace('_', ' '), key in o.restrictions) {
+        val descriptions = t(R.string.restrictions).split("|")
+        DeviceOwnerEnforcer.keys.forEachIndexed { index, key ->
+            Toggle(descriptions[index], key in o.restrictions) {
                 edit(f, f.config.copy(options = o.copy(restrictions = if (it) o.restrictions + key else o.restrictions - key)))
             }
         }

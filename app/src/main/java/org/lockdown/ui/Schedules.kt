@@ -27,7 +27,8 @@ fun Ui.ClockPick(label: String, value: Int, change: (Int) -> Unit) {
 
 @Composable
 fun Ui.Strictness(level: Level, change: (Level) -> Unit) {
-    Choices(Level.entries.map { it.name }, level.name) { change(Level.valueOf(it)) }
+    val labels = t(R.string.levels).split("|")
+    Choices(labels, labels[level.ordinal]) { change(Level.entries[labels.indexOf(it)]) }
     Text(
         when (level) {
             Level.Relaxed -> t(R.string.relaxed_note)
@@ -51,7 +52,7 @@ fun Ui.Schedules(f: Frame) = Page {
             Toggle(rule.name, rule.enabled) { enabled ->
                 edit(f, f.config.copy(rules = rules.map { if (it.id == rule.id) rule.copy(enabled = enabled) else it }))
             }
-            Text(minute(rule.start) + " → " + minute(rule.end) + " · " + rule.profile + " · " + rule.level)
+            Text(minute(rule.start) + " → " + minute(rule.end) + " · " + rule.profile + " · " + t(R.string.levels).split("|")[rule.level.ordinal])
             Text(days().filterIndexed { i, _ -> rule.days and (1 shl i) != 0 }.joinToString())
             Action(t(R.string.edit)) { editing = rule }
         }
