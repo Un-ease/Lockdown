@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigation.NavHostController
 import java.security.*
 import java.util.Base64
 import javax.crypto.SecretKeyFactory
@@ -33,6 +34,8 @@ class Ui(val host: FragmentActivity, val engine: EnforcementCoordinator) {
     val scope get() = engine.scope
     val store get() = engine.store
     var route by mutableStateOf("Home")
+        private set
+    var navigator: NavHostController? = null
     var prompt by mutableStateOf<Request?>(null)
     var unlock by mutableStateOf(false)
     var pass by mutableStateOf<String?>(null)
@@ -51,9 +54,31 @@ class Ui(val host: FragmentActivity, val engine: EnforcementCoordinator) {
             }
         }
     }
-    fun go(page: String) {
-        if (buzz) host.window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-        route = page
+    fun go(page: String, feedback: Boolean = true) {
+        host.runOnUiThread {
+            val nav = navigator
+            if (nav == null) {
+                route = page
+            } else if (nav.currentDestination?.route != page) {
+                if (page == "Home") {
+                    nav.popBackStack("Home", inclusive = false)
+                } else {
+                    nav.navigate(page) {
+                        popUpTo("Home")
+                        launchSingleTop = true
+                    }
+                }
+            } else {
+                return@runOnUiThread
+            }
+            if (feedback && buzz) host.window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+    }
+
+    fun attach(nav: NavHostController) {
+        navigator = nav
+        if (route != "Home") go(route, feedback = false)
+        route = "Home"
     }
 
     data class Request(val before: Config, val config: Config?, val stop: Boolean, val onboarding: Boolean)

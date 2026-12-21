@@ -36,6 +36,21 @@ class FlowsTest {
         compose.waitUntil(10000) { compose.onAllNodesWithText("Focus now").fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun switchTabsWithoutWaitingForAFade() {
+        reset()
+        compose.mainClock.autoAdvance = false
+        try {
+            for ((tab, content) in listOf("Apps" to "Manage profiles", "Schedules" to "Add schedule", "Home" to "Focus now")) {
+                compose.onNodeWithContentDescription(tab).performClick()
+                compose.mainClock.advanceTimeBy(96)
+                compose.onNodeWithText(content).assertIsDisplayed()
+                if (tab != "Home") compose.onNodeWithText("Focus now").assertDoesNotExist()
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
     @Test fun addSchedule() {
         reset()
         compose.onNodeWithContentDescription("Schedules").performClick()

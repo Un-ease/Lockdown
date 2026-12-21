@@ -7,14 +7,19 @@ import android.content.Intent
 import android.os.*
 import androidx.activity.compose.*
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation.compose.*
@@ -27,6 +32,9 @@ import org.lockdown.core.schedule.*
 import org.lockdown.data.*
 import org.lockdown.enforce.*
 import org.lockdown.service.*
+
+private val tabs = listOf("Home", "Schedules", "Apps", "Stats", "Settings")
+private val routes = tabs + listOf("Health", "Owner", "Digest", "Stop")
 
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
@@ -46,9 +54,9 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun receive(intent: Intent) {
-        ui.route = intent.getStringExtra("page") ?: "Home"
+        val page = if (intent.action == "org.lockdown.STATS") "Stats" else intent.getStringExtra("page")
+        ui.go(page?.takeIf { it in routes } ?: "Home", feedback = false)
         when (intent.action) {
-            "org.lockdown.STATS" -> ui.route = "Stats"
             "org.lockdown.FOCUS25", "org.lockdown.FOCUS60" -> {
                 val minutes = if (intent.action.orEmpty().endsWith("25")) 25 else 60
                 ui.runTask { if (engine.store.get().onboard) engine.focus(minutes) }
@@ -118,22 +126,31 @@ fun Ui.Root() = Theme {
         return@Theme
     }
     val nav = rememberNavController()
-    val pages = listOf("Home", "Schedules", "Apps", "Stats", "Settings")
     val icons = listOf(Icons.Default.Home, Icons.Default.DateRange, Icons.Default.List, Icons.Default.Star, Icons.Default.Settings)
     val labels = listOf(t(R.string.home), t(R.string.schedules), t(R.string.apps), t(R.string.stats), t(R.string.settings))
-    val routes = pages + listOf("Health", "Owner", "Digest", "Stop")
-    val target = route.takeIf { it in routes } ?: "Home"
+    val latest = rememberUpdatedState(f)
     Scaffold(bottomBar = {
         if (f.s.onboard) {
+            val entry by nav.currentBackStackEntryAsState()
+            val target = entry?.destination?.route ?: "Home"
             NavigationBar {
-                pages.forEachIndexed { i, p ->
-                    NavigationBarItem(
-                        target == p,
-                        { go(p) },
-                        { Icon(icons[i], labels[i]) },
-                        label = { Text(labels[i]) },
-                        alwaysShowLabel = false
-                    )
+                tabs.forEachIndexed { i, p ->
+                    val selected = target == p
+                    Column(
+                        Modifier.weight(1f).heightIn(min = 80.dp).selectable(selected, role = Role.Tab) { go(p) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        val indicator = if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer, CircleShape) else Modifier
+                        Box(Modifier.size(64.dp, 32.dp).then(indicator), contentAlignment = Alignment.Center) {
+                            Icon(
+                                icons[i],
+                                if (selected) null else labels[i],
+                                tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (selected) Text(labels[i], style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }
@@ -142,9 +159,15 @@ fun Ui.Root() = Theme {
             if (!f.s.onboard) {
                 Onboarding(f)
             } else {
-                NavHost(nav, "Home") {
+                NavHost(
+                    nav,
+                    "Home",
+                    enterTransition = { EnterTransition.None },
+                    exitTransition = { ExitTransition.None }
+                ) {
                     routes.forEach { page ->
                         composable(page) {
+                            val f = latest.value
                             val gated = page in listOf("Settings", "Apps", "Schedules", "Owner", "Digest") && f.options.appGate &&
                                 host.getSystemService(KeyguardManager::class.java).isDeviceSecure && !unlock
                             if (gated) {
@@ -172,16 +195,11 @@ fun Ui.Root() = Theme {
                 }
             }
             if (f.s.onboard) {
-                LaunchedEffect(target) {
-                    if (nav.currentDestination?.route != target) {
-                        nav.navigate(target) {
-                            popUpTo("Home")
-                            launchSingleTop = true
-                        }
-                    }
+                DisposableEffect(nav) {
+                    attach(nav)
+                    onDispose { navigator = null }
                 }
             }
-            BackHandler(target != "Home") { go("Home") }
         }
     }
     Dialogs(f)

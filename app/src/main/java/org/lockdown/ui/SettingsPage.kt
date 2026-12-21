@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import kotlinx.serialization.*
 import kotlinx.serialization.json.*
@@ -27,97 +28,19 @@ import org.lockdown.service.*
 data class Backup(val config: Config, val theme: String, val haptics: Boolean)
 
 @Composable
-fun Ui.SettingsPage(f: Frame) = Page {
-    Title(t(R.string.settings))
-    Action(t(R.string.health)) { go("Health") }
-    Action(t(R.string.owner)) { go("Owner") }
+fun Ui.SettingsPage(f: Frame) {
     val appearance by store.appearance.collectAsState("System" to true)
-    val themes = t(R.string.themes).split("|")
-    Choices(themes, appearance.first) { runTask { store.appearance(it, appearance.second) } }
-    Toggle(t(R.string.haptics), appearance.second) { runTask { store.appearance(appearance.first, it) } }
-    val pending = f.s.pending
-    if (pending != null) {
-        Panel {
-            Title(t(R.string.pending))
-            Text((pending.requested + pending.hours * 60 * MIN).local(f.zone).toString())
-            val json = codec.encodeToJsonElement(pending.config).jsonObject
-            val old = codec.encodeToJsonElement(f.config).jsonObject
-            json.forEach { (key, value) ->
-                if (old[key] != value) {
-                    if (key == "options") {
-                        Text(value.jsonObject.keys.filter { old[key]?.jsonObject?.get(it) != value.jsonObject[it] }.joinToString())
-                    } else {
-                        Text(key)
-                    }
-                }
-            }
-            Action(t(R.string.cancel)) { runTask { engine.reconcile { it.s.copy(pending = null) } } }
-        }
-    }
-    Text(t(R.string.delay_note))
     val o = f.options
     fun save(new: Options) = edit(f, f.config.copy(options = new))
-    Panel {
-        Toggle(t(R.string.protect), o.protect) { save(o.copy(protect = it)) }
-        Toggle(t(R.string.digest), o.digest) { save(o.copy(digest = it)) }
-        Toggle(t(R.string.dnd), o.dnd) { save(o.copy(dnd = it)) }
-        Toggle(t(R.string.summary), o.summary) { save(o.copy(summary = it)) }
-        ClockPick(t(R.string.boundary), o.boundary) { save(o.copy(boundary = it)) }
-        Toggle(t(R.string.gate), o.appGate) {
-            if (it && !host.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
-                message(t(R.string.secure))
-            } else {
-                save(o.copy(appGate = it))
-            }
-        }
-    }
-    Panel {
-        key(o) {
-            var delay by remember { mutableStateOf(o.delay.toString()) }
-            var passes by remember { mutableStateOf(o.weekly.toString()) }
-            var duration by remember { mutableStateOf(o.passMinutes.toString()) }
-            var quick by remember { mutableStateOf(o.quick.toString()) }
-            var saved by remember { mutableStateOf(o.savedMinutes.toString()) }
-            var lines by remember { mutableStateOf(o.lines.joinToString("\n")) }
-            var contact by remember { mutableStateOf(o.contact) }
-            var refill by remember { mutableIntStateOf(o.refill) }
-            Field(t(R.string.delay), delay) { delay = it }
-            Field(t(R.string.weekly_limit), passes) { passes = it }
-            Field(t(R.string.pass_time), duration) { duration = it }
-            Text(t(R.string.refill))
-            Choices(days(), days()[refill - 1]) { refill = days().indexOf(it) + 1 }
-            Field(t(R.string.quick), quick) { quick = it }
-            Field(t(R.string.estimate), saved) { saved = it }
-            Field(t(R.string.motivation), lines) { lines = it }
-            Text(t(R.string.sms))
-            Field(t(R.string.contact), contact) { contact = it.trim() }
-            val settings = runCatching {
-                o.copy(
-                    delay = delay.toInt(),
-                    weekly = passes.toInt(),
-                    passMinutes = duration.toInt(),
-                    quick = quick.toInt(),
-                    savedMinutes = saved.toInt(),
-                    lines = lines.lines().filter(String::isNotBlank),
-                    contact = contact,
-                    refill = refill
-                )
-            }.getOrNull()
-            if (settings == null) Text(t(R.string.action_error))
-            Action(t(R.string.save), settings != null) { save(settings!!) }
-        }
-    }
-    Panel {
-        var pin by remember { mutableStateOf("") }
-        Field(t(R.string.friend), pin, true) { pin = it }
-        Action(t(R.string.set_pin), pin.matches(Regex("[0-9]{4,12}"))) {
-            val value = pin
-            pin = ""
-            runTask { save(o.copy(friend = Pin.hash(value))) }
-        }
-        if (o.friend.isNotEmpty()) Action(t(R.string.clear_pin)) { save(o.copy(friend = "")) }
-    }
-    Text(t(R.string.backup_note))
+    var pin by remember { mutableStateOf("") }
+    var delay by remember(o) { mutableStateOf(o.delay.toString()) }
+    var passes by remember(o) { mutableStateOf(o.weekly.toString()) }
+    var duration by remember(o) { mutableStateOf(o.passMinutes.toString()) }
+    var quick by remember(o) { mutableStateOf(o.quick.toString()) }
+    var saved by remember(o) { mutableStateOf(o.savedMinutes.toString()) }
+    var lines by remember(o) { mutableStateOf(o.lines.joinToString("\n")) }
+    var contact by remember(o) { mutableStateOf(o.contact) }
+    var refill by remember(o) { mutableIntStateOf(o.refill) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             runTask {
@@ -149,8 +72,102 @@ fun Ui.SettingsPage(f: Frame) = Page {
             }
         }
     }
-    Action(t(R.string.export)) { export.launch("lockdown.json") }
-    Action(t(R.string.import_json)) { load.launch(arrayOf("application/json", "text/plain")) }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            Modifier.widthIn(max = 760.dp).fillMaxWidth(),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Title(t(R.string.settings))
+                    Action(t(R.string.health)) { go("Health") }
+                    Action(t(R.string.owner)) { go("Owner") }
+                    val themes = t(R.string.themes).split("|")
+                    Choices(themes, appearance.first) { runTask { store.appearance(it, appearance.second) } }
+                    Toggle(t(R.string.haptics), appearance.second) { runTask { store.appearance(appearance.first, it) } }
+                    val pending = f.s.pending
+                    if (pending != null) {
+                        Panel {
+                            Title(t(R.string.pending))
+                            Text((pending.requested + pending.hours * 60 * MIN).local(f.zone).toString())
+                            val json = codec.encodeToJsonElement(pending.config).jsonObject
+                            val old = codec.encodeToJsonElement(f.config).jsonObject
+                            json.forEach { (key, value) ->
+                                if (old[key] != value) {
+                                    if (key == "options") {
+                                        Text(value.jsonObject.keys.filter { old[key]?.jsonObject?.get(it) != value.jsonObject[it] }.joinToString())
+                                    } else {
+                                        Text(key)
+                                    }
+                                }
+                            }
+                            Action(t(R.string.cancel)) { runTask { engine.reconcile { it.s.copy(pending = null) } } }
+                        }
+                    }
+                    Text(t(R.string.delay_note))
+                }
+            }
+            item {
+                Panel {
+                    Toggle(t(R.string.protect), o.protect) { save(o.copy(protect = it)) }
+                    Toggle(t(R.string.digest), o.digest) { save(o.copy(digest = it)) }
+                    Toggle(t(R.string.dnd), o.dnd) { save(o.copy(dnd = it)) }
+                    Toggle(t(R.string.summary), o.summary) { save(o.copy(summary = it)) }
+                    ClockPick(t(R.string.boundary), o.boundary) { save(o.copy(boundary = it)) }
+                    Toggle(t(R.string.gate), o.appGate) {
+                        if (it && !host.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
+                            message(t(R.string.secure))
+                        } else {
+                            save(o.copy(appGate = it))
+                        }
+                    }
+                }
+            }
+            item {
+                Panel {
+                    Field(t(R.string.delay), delay) { delay = it }
+                    Field(t(R.string.weekly_limit), passes) { passes = it }
+                    Field(t(R.string.pass_time), duration) { duration = it }
+                    Text(t(R.string.refill))
+                    Choices(days(), days()[refill - 1]) { refill = days().indexOf(it) + 1 }
+                    Field(t(R.string.quick), quick) { quick = it }
+                    Field(t(R.string.estimate), saved) { saved = it }
+                    Field(t(R.string.motivation), lines) { lines = it }
+                    Text(t(R.string.sms))
+                    Field(t(R.string.contact), contact) { contact = it.trim() }
+                    val settings = runCatching {
+                        o.copy(
+                            delay = delay.toInt(),
+                            weekly = passes.toInt(),
+                            passMinutes = duration.toInt(),
+                            quick = quick.toInt(),
+                            savedMinutes = saved.toInt(),
+                            lines = lines.lines().filter(String::isNotBlank),
+                            contact = contact,
+                            refill = refill
+                        )
+                    }.getOrNull()
+                    if (settings == null) Text(t(R.string.action_error))
+                    Action(t(R.string.save), settings != null) { save(settings!!) }
+                }
+            }
+            item {
+                Panel {
+                    Field(t(R.string.friend), pin, true) { pin = it }
+                    Action(t(R.string.set_pin), pin.matches(Regex("[0-9]{4,12}"))) {
+                        val value = pin
+                        pin = ""
+                        runTask { save(o.copy(friend = Pin.hash(value))) }
+                    }
+                    if (o.friend.isNotEmpty()) Action(t(R.string.clear_pin)) { save(o.copy(friend = "")) }
+                }
+            }
+            item { Text(t(R.string.backup_note)) }
+            item { Action(t(R.string.export)) { export.launch("lockdown.json") } }
+            item { Action(t(R.string.import_json)) { load.launch(arrayOf("application/json", "text/plain")) } }
+        }
+    }
 }
 
 @Composable
