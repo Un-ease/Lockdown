@@ -188,4 +188,7 @@
     <string name="ascending">A → Z</string>
     <string name="descending">Z → A</string>
     <string name="restrictions">Prevent factory reset from Settings|Prevent safe boot|Prevent uninstalling apps|Prevent force stop and clearing app data|Prevent adding users|Disable USB debugging|Prevent installing from unknown sources|Prevent switching users</string>
+
+    <string name="free_now">You\'re free</string>
+    <string name="clear_day">No upcoming blocks</string>
 </resources>
