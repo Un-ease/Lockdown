@@ -5,5 +5,15 @@ build/
 local.properties
 *.jks
 *.keystore
+*.p12
+*.apk
+*.aab
+*.apks
+*.apks.idsig
+*.apk.idsig
+keystore.properties
+signing.properties
+.env
+.env.local
 *.iml
 *.log

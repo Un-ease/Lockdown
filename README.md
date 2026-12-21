@@ -1,10 +1,27 @@
 # Lockdown
 
-A personal offline focus app for Android 8 through Android 16. Lockdown blocks by default. Choose essential apps, schedule windows, and optionally provision a device you own for package suspension. GPL-3.0-only. No Internet permission, telemetry, account, VPN or remote control.
+[![Android build](https://github.com/Un-ease/Lockdown/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/Un-ease/Lockdown/actions/workflows/android.yml)
+[![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
+
+Lockdown is an offline focus app for Android 8 and newer. Pick the apps you want to keep available, then start a timer or schedule a recurring block. New apps are blocked by default during focus.
+
+- **Plan your day.** Set a morning routine, schedule overnight blocks, or alternate work and breaks with Pomodoro.
+- **Choose your limits.** Give different profiles their own allow-lists, cooldowns, daily peek budgets and emergency passes.
+- **Keep your data local.** Lockdown has no Internet permission, accounts or analytics. Android can back up settings, and optional SMS alerts use your carrier. See [permissions and local data](#permissions-and-local-data).
+
+Start with [soft setup](#soft-setup). For stronger enforcement on a device you own, read [the recovery guide](#i-locked-myself-out-help) before enabling Device Owner mode.
+
+## Screenshots
+
+| Home | Focus | Schedules | Allow-list | Stats |
+|---|---|---|---|---|
+| ![Time until work begins](docs/screenshots/home.png) | ![Active focus session in dark mode](docs/screenshots/focus.png) | ![Morning and work schedules](docs/screenshots/schedules.png) | ![App permissions during focus](docs/screenshots/apps.png) | ![Monthly focus insights](docs/screenshots/stats.png) |
+
+Captured on an Android 15 emulator with sample activity.
 
 ## Install
 
-Download a signed APK from this repository's Releases when one is published and verify its signing certificate against a trusted copy. A CI artifact named unsigned needs signing before installation. No public release or F-Droid listing is implied. Store text lives in `fastlane/metadata/android/en-US/`.
+Check [Releases](https://github.com/Un-ease/Lockdown/releases) for signed APKs. If none are available, build locally or open a successful [Android workflow run](https://github.com/Un-ease/Lockdown/actions/workflows/android.yml) and download the `lockdown-apks` artifact while signed in to GitHub. The debug APK is for testing. The unsigned release APK requires signing before installation. GitHub runners can generate different debug keys between builds, so use a consistent local signing key for long-term use.
 
 For a local build use a full JDK 17 or 21, Android SDK Platform 36, Build Tools 36.0.0 and platform-tools. Supply `sdk.dir=/path/to/Android/Sdk` in ignored `local.properties` or set ANDROID_HOME. The Unix wrapper also accepts `jdk.dir=/path/to/jdk` when JAVA_HOME is unset.
 
@@ -17,12 +34,6 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 GitHub Actions uploads debug and unsigned release artifacts. A push of a tag starting with `v` additionally signs and verifies an APK when the repository has secrets `KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. The workflow does not create public releases.
 
 Keep the signing key for upgrades. Do not switch between debug and release keys on a provisioned device. Test recovery on a spare phone first.
-
-## Screenshots
-
-| Home and countdown | Weekly timeline | Allow-list | Focus insights |
-|---|---|---|---|
-| Screenshot pending | Screenshot pending | Screenshot pending | Screenshot pending |
 
 ## Soft setup
 
