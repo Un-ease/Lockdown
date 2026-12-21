@@ -6,6 +6,7 @@ import android.os.*
 import android.view.accessibility.*
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import org.lockdown.data.Event
 import org.lockdown.enforce.*
@@ -17,10 +18,11 @@ class Guard : AccessibilityService() {
     @Inject lateinit var soft: AccessibilityEnforcer
     private val handler = Handler(Looper.getMainLooper())
     private var last = 0L
+    private var subscribed = -1
     private var screen = ""
     private var current = ""
-    private var peeking = emptySet<String>()
-    private var sampled = 0L
+    private var lastPeeks: Set<String>? = null
+    private val observations = Channel<Set<String>>(Channel.UNLIMITED)
     private val scan = Runnable { inspect() }
     fun refresh() {
         handler.removeCallbacks(scan)
@@ -28,12 +30,17 @@ class Guard : AccessibilityService() {
     }
 
     override fun onServiceConnected() {
+        subscribed = -1
         instance = this
+        coordinator.scope.launch {
+            for (packages in observations) coordinator.reconcile(visiblePeeks = packages)
+        }
         coordinator.sync()
     }
 
     override fun onDestroy() {
         instance = null
+        observations.close()
         handler.removeCallbacksAndMessages(null)
         coordinator.sync()
         super.onDestroy()
@@ -42,33 +49,44 @@ class Guard : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        val f = coordinator.frame.value ?: return
+        if (!f.on) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+            f.options.domains[event.packageName?.toString()].isNullOrEmpty()
+        ) {
+            return
+        }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             screen = event.className?.toString().orEmpty()
             current = event.packageName?.toString().orEmpty()
         }
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || current in Packages.browsers) {
-            refresh()
-        }
+        refresh()
     }
 
     private fun inspect() {
         val f = coordinator.frame.value ?: return
-        val elapsed = SystemClock.elapsedRealtime()
-        val previous = peeking
-        val duration = elapsed - sampled
-        peeking = emptySet()
-        if (previous.isEmpty() || duration >= 250) sampled = elapsed
-        if (previous.isNotEmpty() && duration >= 250) {
-            coordinator.scope.launch {
-                coordinator.reconcile { state ->
-                    val used = state.s.used.toMutableMap()
-                    previous.forEach { used[it] = (used[it] ?: 0) + duration.coerceAtMost(3000) }
-                    state.s.copy(used = used)
-                }
-                previous.forEach { coordinator.store.dao.log(Event("peek", f.now, it, duration = duration.coerceAtMost(3000))) }
-            }
+        val events = if (!f.on) {
+            0
+        } else {
+            val content = if (f.options.domains.values.any { it.isNotEmpty() }) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOWS_CHANGED or content
         }
-        if (!f.on || !getSystemService(PowerManager::class.java).isInteractive) return
+        if (subscribed != events) {
+            val info = serviceInfo ?: return
+            info.eventTypes = events
+            serviceInfo = info
+            subscribed = events
+        }
+        val peeking = mutableSetOf<String>()
+        if (f.on && getSystemService(PowerManager::class.java).isInteractive) inspectWindows(f, peeking)
+        if (peeking != lastPeeks) {
+            if (lastPeeks != null || peeking != f.s.peeking) observations.trySend(peeking)
+            lastPeeks = peeking
+        }
+    }
+
+    private fun inspectWindows(f: Frame, peeking: MutableSet<String>) {
+        val elapsed = SystemClock.elapsedRealtime()
         val interactive = windows
         if (interactive.any { it.isActive && it.type == AccessibilityWindowInfo.TYPE_SYSTEM && it.root?.packageName == "com.android.systemui" }) return
         val roots = interactive.filter {
@@ -110,9 +128,8 @@ class Guard : AccessibilityService() {
                 }, 180)
                 return
             }
-            if (decision.peek) peeking = peeking + pkg
+            if (decision.peek) peeking.add(pkg)
         }
-        if (peeking.isNotEmpty()) handler.postDelayed(scan, 1000)
     }
 
     private fun AccessibilityWindowInfo.isInMultiWindow(): Boolean {

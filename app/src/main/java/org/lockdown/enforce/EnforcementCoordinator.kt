@@ -35,6 +35,9 @@ class EnforcementCoordinator @Inject constructor(
     )
     val frame = MutableStateFlow<Frame?>(null)
     val needsAttention = MutableStateFlow(false)
+    val packageRevision = MutableStateFlow(0L)
+    private var backedUp: Config? = null
+    private var lastPurge = 0L
     private val lock = Mutex()
     private val alarms get() = c.getSystemService(AlarmManager::class.java)
     private val boot get() = Settings.Global.getInt(c.contentResolver, Settings.Global.BOOT_COUNT, -1)
@@ -44,7 +47,7 @@ class EnforcementCoordinator @Inject constructor(
         scope.launch { reconcile() }
     }
 
-    suspend fun reconcile(wake: Boolean = false, change: (Frame) -> Snapshot = { it.s }) = lock.withLock {
+    suspend fun reconcile(wake: Boolean = false, visiblePeeks: Set<String>? = null, change: (Frame) -> Snapshot = { it.s }) = lock.withLock {
         val elapsed = SystemClock.elapsedRealtime()
         val wall = clock.millis()
         val n = boot
@@ -54,7 +57,17 @@ class EnforcementCoordinator @Inject constructor(
         val zone = old.anchorZone?.takeIf { now < (old.anchor?.until ?: 0) }?.let(ZoneId::of) ?: ZoneId.systemDefault()
         val essential = Packages.essential(c)
         fun build(s: Snapshot) = Frame(s, now, zone, essential)
-        var s = change(build(old))
+        val charged = old.peekDurations(elapsed, n)
+        val accounted = if (charged.isEmpty()) {
+            old
+        } else {
+            old.copy(
+                used = old.used + charged.mapValues { (pkg, ms) ->
+                    (old.used[pkg] ?: 0L) + ms
+                }
+            )
+        }
+        var s = change(build(accounted))
         if (!s.seeded && unlocked) {
             val restored = store.restoreConfig()
             if (restored != null) s = s.copy(config = restored, onboard = true)
@@ -76,8 +89,14 @@ class EnforcementCoordinator @Inject constructor(
             sessions = s.sessions.filter { it.end > now }
         )
         if (date.toString() != s.peekDay) s = s.copy(peekDay = date.toString(), used = emptyMap())
-        s = s.applyPending(now, build(s).on)
+        if (s.pending != null) s = s.applyPending(now, build(s).on)
         val f = build(s)
+        val eligible = if (Guard.connected && f.on) {
+            (visiblePeeks ?: old.peeking).filterTo(mutableSetOf()) { f.decision(it).peek }
+        } else {
+            emptySet()
+        }
+        s = s.copy(peeking = eligible)
         val tracked = f.active.filterNot { it.rule.id.startsWith("focus:") }.associate { it.rule.id to it.end }
         for ((id, end) in old.tracked) {
             if (id !in tracked) {
@@ -107,6 +126,9 @@ class EnforcementCoordinator @Inject constructor(
             missing = missing && elapsed > 120000
         )
         store.update { s }
+        for ((pkg, ms) in charged) {
+            store.dao.log(Event("peek", old.anchor!!.wall, pkg, duration = ms))
+        }
         val current = build(s)
         val prior = frame.value
         frame.value = current
@@ -130,7 +152,10 @@ class EnforcementCoordinator @Inject constructor(
             store.update { it.copy(lastReminder = now) }
         }
         if (unlocked && s.onboard) {
-            store.backup(current.config)
+            if (backedUp != current.config) {
+                store.backup(current.config)
+                backedUp = current.config
+            }
             runCatching { updateSurfaces(c, current) }.onFailure { android.util.Log.w("Lockdown", "Widget", it) }
             val week = BlockPolicy.weekStart(now, zone, 1)
             if (f.options.summary && s.lastSummary < week) {
@@ -141,13 +166,23 @@ class EnforcementCoordinator @Inject constructor(
                 store.update { it.copy(lastSummary = now) }
             }
         }
-        store.dao.purge(if (f.options.digest) wall - 7 * DAY else Long.MAX_VALUE)
+        if (wall - lastPurge >= 15 * MIN || wall < lastPurge || prior?.options?.digest != f.options.digest) {
+            store.dao.purge(if (f.options.digest) wall - 7 * DAY else Long.MAX_VALUE)
+            lastPurge = wall
+        }
         current
     }
 
     private fun arm(f: Frame, elapsed: Long) {
         val pi = PendingIntent.getBroadcast(c, 0, Intent(c, Tick::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val time = elapsed + minOf(f.transition - f.now, 15 * MIN)
+        // Maintenance can wait for the phone to wake. Never replace the policy alarm with a watchdog.
+        val watchdog = PendingIntent.getBroadcast(c, 1, Intent(c, Tick::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val time = elapsed + (f.transition - f.now)
+        if (f.on || f.s.onboard) {
+            alarms.set(AlarmManager.ELAPSED_REALTIME, elapsed + 15 * MIN, watchdog)
+        } else {
+            alarms.cancel(watchdog)
+        }
         val type = AlarmManager.ELAPSED_REALTIME_WAKEUP
         try {
             if (Build.VERSION.SDK_INT >= 31 && !alarms.canScheduleExactAlarms()) {
@@ -173,6 +208,7 @@ class EnforcementCoordinator @Inject constructor(
     }
 
     suspend fun packageChange(pkg: String, added: Boolean) {
+        packageRevision.value++
         var installed = added
         reconcile { f ->
             val hiddenTime = f.s.hiddenInstalls[pkg]

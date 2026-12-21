@@ -85,6 +85,7 @@ data class Snapshot(
     val wakes: Map<String, Long> = emptyMap(),
     val peekDay: String = "",
     val used: Map<String, Long> = emptyMap(),
+    val peeking: Set<String> = emptySet(),
     val anchor: Anchor? = null,
     val anchorZone: String? = null,
     val activeSince: Long? = null,
@@ -104,6 +105,16 @@ data class Snapshot(
     val missing: Boolean = false,
     val autoStart: Boolean = false
 ) {
+    // The foreground set is constant between window events. Charge once at the next edge.
+    fun peekDurations(elapsed: Long, boot: Int): Map<String, Long> {
+        val start = anchor ?: return emptyMap()
+        if (start.boot != boot || elapsed <= start.elapsed || peeking.isEmpty()) return emptyMap()
+        return peeking.associateWith { pkg ->
+            val left = (config.options.budgets[pkg] ?: 0) * MIN - (used[pkg] ?: 0L)
+            minOf(left, elapsed - start.elapsed, start.until - start.wall)
+        }.filterValues { it > 0 }
+    }
+
     fun request(new: Config, now: Long, active: Boolean): Snapshot {
         if (new.delayed(config)) {
             require(!active)

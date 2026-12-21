@@ -39,6 +39,12 @@ interface Records {
     @Query("SELECT * FROM Event ORDER BY time DESC")
     fun events(): Flow<List<Event>>
 
+    @Query("SELECT * FROM Event WHERE kind = :kind ORDER BY time DESC")
+    fun byKind(kind: String): Flow<List<Event>>
+
+    @Query("SELECT * FROM Event WHERE kind='session' OR (time >= :start AND kind != 'digest') ORDER BY time DESC")
+    fun insights(start: Long): Flow<List<Event>>
+
     @Query("SELECT COUNT(*) FROM Event WHERE kind='block' AND time >= :start AND time < :end")
     suspend fun attempts(start: Long, end: Long): Int
 

@@ -28,7 +28,16 @@ import org.lockdown.service.*
 @Composable
 fun Ui.Home(f: Frame) = Page {
     Title(t(R.string.app_name))
-    val now = time(f)
+    StatusRing(f)
+    val needsAttention by engine.needsAttention.collectAsState()
+    if (needsAttention) Action(t(R.string.missing)) { go("Health") }
+    SessionActions(f)
+    Action(t(R.string.digest)) { go("Digest") }
+}
+
+@Composable
+private fun Ui.StatusRing(f: Frame) {
+    val now = if (f.until == null) f.now else time(f)
     val since = remember(f.until, f.on) { f.s.activeSince ?: f.now }
     val progress by animateFloatAsState(
         ((f.until ?: now) - now).coerceAtLeast(0).toFloat() /
@@ -47,8 +56,10 @@ fun Ui.Home(f: Frame) = Page {
         }
         if (f.on) Action(t(R.string.emergency)) { pass = "" }
     }
-    val needsAttention by engine.needsAttention.collectAsState()
-    if (needsAttention) Action(t(R.string.missing)) { go("Health") }
+}
+
+@Composable
+private fun Ui.SessionActions(f: Frame) {
     Panel {
         Title(t(R.string.focus_now))
         var locked by remember { mutableStateOf(false) }
@@ -71,7 +82,6 @@ fun Ui.Home(f: Frame) = Page {
         }
         if (f.s.sessions.isNotEmpty()) Action(t(R.string.stop), f.s.sessions.none { it.locked }) { stop(f) }
     }
-    Action(t(R.string.digest)) { go("Digest") }
 }
 
 @Composable
@@ -171,13 +181,15 @@ class BlockScreen : FragmentActivity() {
                                     Title(remaining(end - time(f)))
                                     Text(f.active.joinToString { it.rule.name + " · " + it.rule.profile })
                                     Text(remember(pkg) { f.options.lines.random() })
-                                    val events by store.dao.events().collectAsState(emptyList())
-                                    Text(t(R.string.streak, streak(events).first))
+                                    val sessions = remember(store) { store.dao.byKind("session") }
+                                    val events by sessions.collectAsState(emptyList())
+                                    Text(t(R.string.streak, remember(events) { streak(events).first }))
                                     Action(t(R.string.go_home)) { home() }
                                     var open by remember { mutableStateOf(false) }
                                     Action(t(R.string.allowed_app)) { open = !open }
                                     if (open) {
-                                        remember(f) { Packages.apps(host).filter { !f.decision(it.pkg).blocked } }.forEach { app ->
+                                        val apps = installedApps()
+                                        remember(apps, f) { apps.orEmpty().filter { !f.decision(it.pkg).blocked } }.forEach { app ->
                                             Action(app.label) {
                                                 packageManager.getLaunchIntentForPackage(app.pkg)?.let { startActivity(it) }
                                                 finish()

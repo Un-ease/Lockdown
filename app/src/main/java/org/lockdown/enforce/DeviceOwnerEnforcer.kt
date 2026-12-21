@@ -21,7 +21,7 @@ class DeviceOwnerEnforcer @Inject constructor(@param:ApplicationContext private 
         val s = store.get()
         val restrictions = if (frame.on) frame.options.restrictions.intersect(keys) else emptySet()
         val targets = if (frame.on) {
-            (Packages.apps(c).map { it.pkg } + s.hidden + s.suspended)
+            (Packages.launchable(c) + s.hidden + s.suspended)
                 .filter { pkg ->
                     frame.decision(pkg, allowPeek = Guard.connected).blocked &&
                         !(Guard.connected && pkg in Packages.browsers && !frame.options.domains[pkg].isNullOrEmpty())

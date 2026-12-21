@@ -1,13 +1,17 @@
 package org.lockdown
 
+import android.app.AlarmManager
 import android.app.Application
 import androidx.room.Room
 import java.time.*
 import kotlinx.coroutines.runBlocking
 import org.junit.*
 import org.junit.runner.RunWith
+import org.lockdown.core.schedule.MIN
+import org.lockdown.core.schedule.Rule
 import org.lockdown.data.*
 import org.lockdown.enforce.*
+import org.lockdown.enforce.Frame
 import org.robolectric.*
 import org.robolectric.annotation.Config
 
@@ -25,6 +29,10 @@ class CoordinatorTest {
             }
             val first = coordinator()
             Assert.assertTrue(first.focus(25).decision("social").blocked)
+            val alarms = Shadows.shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms
+            val maintenance = alarms.single { it.getType() == AlarmManager.ELAPSED_REALTIME }
+            val boundary = alarms.single { it.getType() == AlarmManager.ELAPSED_REALTIME_WAKEUP }
+            Assert.assertEquals(10 * MIN, boundary.triggerAtMs - maintenance.triggerAtMs)
             Assert.assertTrue(coordinator().reconcile().on)
             first.pass("social", "Urgent")
             val f = coordinator().reconcile()
@@ -34,6 +42,20 @@ class CoordinatorTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test fun onlyForegroundPeeksArmAnEarlyTransition() {
+        val start = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
+        val rule = Rule("morning", "Morning", peekable = true)
+        val config = org.lockdown.data.Config(rules = listOf(rule), options = Options(budgets = mapOf("chat" to 10)))
+        val s = Snapshot(config = config, used = mapOf("chat" to 7 * MIN))
+        fun frame(state: Snapshot) = Frame(state, start, ZoneOffset.UTC, emptySet())
+        Assert.assertEquals(start + 540 * MIN, frame(s).transition)
+        val peeking = s.copy(peeking = setOf("chat"))
+        Assert.assertEquals(start + 3 * MIN, frame(peeking).transition)
+        val spent = frame(peeking.copy(used = mapOf("chat" to 10 * MIN)))
+        Assert.assertTrue(spent.decision("chat").blocked)
+        Assert.assertEquals(start + 540 * MIN, spent.transition)
     }
 
     @Test fun browserHost() {

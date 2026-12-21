@@ -7,6 +7,19 @@ import org.lockdown.core.schedule.*
 import org.lockdown.data.*
 
 class DeadlineTest {
+    @Test fun peeksUseElapsedTimeAndStopAtBudgetOrWindowEnd() {
+        val state = Snapshot(
+            config = Config(options = Options(budgets = mapOf("chat" to 2, "mail" to 5))),
+            used = mapOf("chat" to MIN),
+            peeking = setOf("chat", "mail"),
+            anchor = Anchor(0, 100, 1, 2 * MIN)
+        )
+        assertEquals(mapOf("chat" to 1234L, "mail" to 1234L), state.peekDurations(1334, 1))
+        assertEquals(mapOf("chat" to MIN, "mail" to 2 * MIN), state.peekDurations(3 * MIN, 1))
+        assertTrue(state.peekDurations(3 * MIN, 2).isEmpty())
+        assertTrue(state.copy(peeking = emptySet()).peekDurations(3 * MIN, 1).isEmpty())
+    }
+
     @Test fun manualClockCannotShortenSlowExitOrCoolingPeriod() {
         val state = Snapshot(
             pending = Pending(Config(), 0, 24),

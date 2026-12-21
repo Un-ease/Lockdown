@@ -60,7 +60,7 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         ui.revision++
         ui.runTask {
-            if (engine.reconcile().s.onboard) {
+            if (engine.reconcile().s.onboard && !Watch.running) {
                 withContext(Dispatchers.Main) {
                     startForegroundService(Intent(this@MainActivity, Watch::class.java))
                 }
@@ -189,8 +189,7 @@ fun Ui.Root() = Theme {
 
 @Composable
 fun Ui.Digest(f: Frame) {
-    val events by store.dao.events().collectAsState(emptyList())
-    val alerts = events.filter { it.kind == "digest" }
+    val alerts by remember(store) { store.dao.byKind("digest") }.collectAsState(emptyList())
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Title(t(R.string.digest)) }
         if (alerts.isEmpty()) item { Text(t(R.string.empty)) }

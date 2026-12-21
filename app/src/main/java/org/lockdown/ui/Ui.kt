@@ -15,6 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import java.security.*
 import java.util.Base64
 import javax.crypto.SecretKeyFactory
@@ -205,12 +207,14 @@ fun remaining(delta: Long): String {
 }
 
 @Composable
-fun time(f: Frame): Long {
-    var now by remember(f.now) { mutableLongStateOf(f.now) }
+fun Ui.time(f: Frame): Long {
+    var now by remember(f.now) { mutableLongStateOf(f.liveNow()) }
     LaunchedEffect(f.now) {
-        while (true) {
-            delay(1000)
-            now += 1000
+        host.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                now = f.liveNow()
+                delay(1000)
+            }
         }
     }
     return now

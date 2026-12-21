@@ -39,7 +39,7 @@ class Mute : NotificationListenerService() {
             val f = coordinator.frame.value ?: coordinator.reconcile()
             val decision = f.decision(sbn.packageName, allowPeek = false)
             if (!decision.blocked) return@launch
-            runCatching { snoozeNotification(sbn.key, (decision.until!! - f.now).coerceAtLeast(1000)) }
+            runCatching { snoozeNotification(sbn.key, (decision.until!! - f.liveNow()).coerceAtLeast(1000)) }
                 .onFailure { cancelNotification(sbn.key) }
             if (f.options.digest) {
                 coordinator.store.dao.log(

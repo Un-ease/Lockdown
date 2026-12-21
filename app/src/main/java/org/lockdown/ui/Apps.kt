@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -21,10 +22,33 @@ import org.lockdown.data.*
 import org.lockdown.enforce.*
 import org.lockdown.service.*
 
+// Keep at most 48 128px ARGB icons (3 MiB) across lazy-list recycling.
+private val icons = android.util.LruCache<String, ImageBitmap>(48)
+
 @Composable
-fun Ui.AppIcon(pkg: String, size: Int = 42) {
-    val icon = remember(pkg) { runCatching { host.packageManager.getApplicationIcon(pkg).toBitmap(128, 128).asImageBitmap() }.getOrNull() }
-    if (icon != null) Image(icon, null, Modifier.size(size.dp))
+fun Ui.AppIcon(pkg: String, size: Int = 42, generation: Long = engine.packageRevision.value) {
+    val key = "$generation:$pkg"
+    var icon by remember(key) { mutableStateOf(icons.get(key)) }
+    if (icon == null) {
+        LaunchedEffect(key) {
+            icon = withContext(Dispatchers.IO) {
+                runCatching { host.packageManager.getApplicationIcon(pkg).toBitmap(128, 128).asImageBitmap() }
+                    .getOrNull()?.also { icons.put(key, it) }
+            }
+        }
+    }
+    Box(Modifier.size(size.dp)) {
+        icon?.let { Image(it, null, Modifier.fillMaxSize()) }
+    }
+}
+
+@Composable
+fun Ui.installedApps(): List<App>? {
+    val generation by engine.packageRevision.collectAsState()
+    val apps by produceState<List<App>?>(null, revision, generation) {
+        value = withContext(Dispatchers.IO) { Packages.apps(host) }
+    }
+    return apps
 }
 
 @Composable
@@ -37,10 +61,8 @@ fun Ui.Apps(f: Frame) {
     var filter by remember { mutableIntStateOf(0) }
     var reverse by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
-    var apps by remember { mutableStateOf<List<App>?>(null) }
-    LaunchedEffect(revision, f.s.config.profiles, f.s.suspended, f.now) {
-        withContext(Dispatchers.IO) { apps = Packages.apps(host) }
-    }
+    val apps = installedApps()
+    val generation by engine.packageRevision.collectAsState()
     val filters = t(R.string.filters).split(" ")
     fun allowed(pkg: String) = pkg in f.essential || BlockPolicy.allowed(pkg, selected, profiles)
     val showing = apps.orEmpty().filter {
@@ -53,7 +75,7 @@ fun Ui.Apps(f: Frame) {
         }
     }.let { if (reverse) it.reversed() else it }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
+        item(contentType = "filters") {
             Title(t(R.string.apps))
             Choices(profiles.keys.toList(), selected) { selected = it }
             Action(t(R.string.profiles)) { more = !more }
@@ -84,7 +106,7 @@ fun Ui.Apps(f: Frame) {
             var detail by remember { mutableStateOf(false) }
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(pkg)
+                    AppIcon(pkg, generation = generation)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f).clickable { detail = !detail }.padding(vertical = 12.dp)) {
                         Text(app.label, fontWeight = FontWeight.Medium)

@@ -13,7 +13,7 @@ flowchart TD
   G[Essential roles and profile overrides] --> F
   H[Pass, domain and foreground budget] --> F
   F --> I[Blocked, until, peek]
-  D --> J[Next rule edge, pass expiry or midnight]
+  D --> J[Next rule edge, peek or pass expiry, pending change or midnight]
 ```
 
 The pure Kotlin core uses epoch milliseconds for instants and local minutes for recurring rules. Range ends are exclusive. A derived Frame groups a consistent time, rules and role resolution. A profile denial wins over an overlapping grant. The UI renders the union but enforcement evaluates each constituent. Pending revisions apply only outside active windows. UI requests compare their original configuration to the latest one before editing.
@@ -29,7 +29,7 @@ flowchart LR
   M --> A[Arm elapsed wakeup]
   A --> R
   M --> P[Publish Frame]
-  P --> G[Guard: check windows and sample peeks]
+  P --> G[Guard: observe foreground peek changes]
   G --> H[Home and private BlockScreen]
   G --> M
   P --> N[Mute: snooze and record title]

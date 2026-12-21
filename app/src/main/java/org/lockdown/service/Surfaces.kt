@@ -19,7 +19,7 @@ import org.lockdown.enforce.*
 fun Frame.subtitle(c: Context): String {
     val next = windows.firstOrNull { it.start > now }
     return if (on) {
-        c.getString(R.string.until_next, ((until!! - now + MIN - 1) / MIN).toInt())
+        c.getString(R.string.until_next, ((until!! - liveNow() + MIN - 1).coerceAtLeast(0) / MIN).toInt())
     } else if (next != null) {
         c.getString(R.string.tile_next, next.start.hm(zone))
     } else {
@@ -102,12 +102,19 @@ suspend fun updateSurfaces(c: Context, f: Frame) {
     listOf(FocusTile::class.java, StatusTile::class.java).forEach {
         TileService.requestListeningState(c, ComponentName(c, it))
     }
+    updateWidget(c, f)
+}
+
+fun widgetPinned(c: Context) = android.appwidget.AppWidgetManager.getInstance(c)
+    .getAppWidgetIds(ComponentName(c, WidgetReceiver::class.java)).isNotEmpty()
+
+suspend fun updateWidget(c: Context, f: Frame) {
     val prefs = c.getSharedPreferences("surface", Context.MODE_PRIVATE)
     val status = c.status(f)
     val next = f.windows.firstOrNull { it.start > (f.until ?: f.now) }
     val line = f.subtitle(c) + if (f.on && next != null) " · " + c.getString(R.string.tile_next, next.start.hm(f.zone)) else ""
     if (prefs.getString("status", null) != status || prefs.getString("line", null) != line) {
         prefs.edit().putString("status", status).putString("line", line).apply()
-        FocusWidget().updateAll(c)
+        if (widgetPinned(c)) FocusWidget().updateAll(c)
     }
 }

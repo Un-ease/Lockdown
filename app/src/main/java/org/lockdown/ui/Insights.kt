@@ -21,13 +21,13 @@ import org.lockdown.service.*
 
 @Composable
 fun Ui.Insights(f: Frame) {
-    val events by store.dao.events().collectAsState(emptyList())
     val windows = t(R.string.periods).split(" ")
     var period by remember { mutableIntStateOf(0) }
     val days = listOf(1, 7, 30)[period]
     val today = f.now.local(f.zone).toLocalDate()
     val first = today.minusDays(days - 1L)
     val start = first.atMinute(0, f.zone)
+    val events by remember(store, start) { store.dao.insights(start) }.collectAsState(emptyList())
     val rows = events.filter { it.time >= start }
     val blocks = rows.filter { it.kind == "block" }
     val sessions = rows.filter { it.kind == "session" }

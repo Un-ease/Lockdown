@@ -19,7 +19,7 @@ Room stores one serialized policy snapshot so a process can never read half an i
 - Device Owner manages launchable packages, including those previously hidden by this app. Suspending arbitrary headless packages risks disabling phone and system infrastructure. Android can exempt some packages. Leave system components visible; only hide requested non-system targets. The public DevicePolicyManager suspension API takes no dialog object. Use the admin support message, not kiosk lock task.
 - Reading an address bar is experimental. Delegate configured browser and peek exceptions to a connected Guard. Without Guard the owner suspends them. The listener snoozes clearable alerts with cancel as fallback. A listener cannot always prevent the first sound. On Android 15+ DND changes use an implicit rule.
 - The warning notification opens accessibility settings on tap. Background activity launches and restarting a revoked service are restricted. Broken permission states remain repairable from Health. The stock alarm dismissal action is not universal. Prefer USER_PRESENT. Treat the clock app dismissal broadcast as a best-effort signal, since Android does not authenticate a universal alarm dismissal event.
-- Use a 15-minute maximum watchdog interval plus a sticky foreground service. Alarm quotas still apply. Reevaluate package state even if the broadcast is delayed. Freeze the schedule zone for the current merged window when timezone changes.
+- Keep a sticky foreground service. Request a non-waking watchdog after 15 minutes and a separate wakeup at the next policy edge. Android can defer maintenance while asleep. Only an active, pinned widget needs minute updates while the screen is on. Alarm quotas still apply. Reevaluate package state even if the broadcast is delayed. Freeze the schedule zone for the current merged window when timezone changes.
 
 ## UI and recovery
 
@@ -27,7 +27,7 @@ The activity for normal navigation is separate from a private, excluded block ta
 
 ## Measurement and distribution
 
-- Use an indexed event history and draw charts with Compose Canvas. A session is a contiguous focus interval. Count peek activity by distinct package and day and sum sampled duration. Adherence uses completed scheduled windows. An overlapping pass marks a window interrupted even if the app was never opened.
+- Use an indexed event history and draw charts with Compose Canvas. A session is a contiguous focus interval. Count peek activity by distinct package and day and sum elapsed foreground intervals. Persist the active set and use the next budget expiry as a policy edge. If the process dies without seeing an app switch, the last visible app can accrue time until recovery, capped by its remaining allowance and the current block. Adherence uses completed scheduled windows. An overlapping pass marks a window interrupted even if the app was never opened.
 - Android backup only includes a sanitized configuration copy and DataStore appearance. Do not back up the operational database. Restored settings preserve no recipient or PIN verifier. JSON import has a 1 Mi-character limit.
 - Glance brings in WorkManager for widget infrastructure. Remove its network-state permission. Do not enqueue workers for policy transitions.
 - Use guarded legacy tile launching before API 34. The minSdk 26 alarm behavior differs from the API 31 user-controlled exact alarm grant. Health checks the latter only on supporting versions.

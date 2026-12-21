@@ -57,6 +57,9 @@ object Packages {
         }
     }
 
+    fun launchable(c: Context) = c.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        .mapTo(mutableSetOf()) { it.activityInfo.packageName }
+
     fun apps(c: Context): List<App> {
         val pm = c.packageManager
         return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
@@ -77,6 +80,6 @@ object Packages {
             }.sortedBy { it.label.lowercase() }
     }
 
-    fun seed(c: Context) = apps(c).map { it.pkg }.filter { it in initial }.associateWith { true }
+    fun seed(c: Context) = launchable(c).filter { it in initial }.associateWith { true }
     fun owner(c: Context) = c.getSystemService(DevicePolicyManager::class.java).isDeviceOwnerApp(c.packageName)
 }
