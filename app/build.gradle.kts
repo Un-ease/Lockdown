@@ -22,6 +22,14 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    buildTypes {
+        // For everyday use on your own phone. Runs at release speed and updates an installed debug build in place.
+        create("daily") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+    }
     buildFeatures.compose = true
     testOptions.unitTests.isIncludeAndroidResources = true
 }
@@ -32,7 +40,6 @@ dependencies {
     implementation(libs.material)
     implementation(libs.glance)
     implementation(libs.icons)
-    implementation(libs.navigation)
     implementation(libs.biometric)
     androidTestImplementation(platform(libs.composeBom))
     androidTestImplementation(libs.uitest)

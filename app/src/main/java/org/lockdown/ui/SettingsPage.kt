@@ -30,7 +30,7 @@ data class Backup(val config: Config, val theme: String, val haptics: Boolean)
 
 @Composable
 fun Ui.SettingsPage(f: Frame) {
-    val appearance by store.appearance.collectAsState("System" to true)
+    val appearance = look ?: return
     val o = f.options
     fun save(new: Options) = edit(f, f.config.copy(options = new))
     var pin by remember { mutableStateOf("") }

@@ -40,4 +40,4 @@ flowchart LR
 
 Hilt supplies one coordinator, clock and store per process. Reconciliation persists the policy before issuing OS side effects. The owner writes a superset of packages and restrictions before management calls so an interrupted pass can restore them on retry. The SQL event table is separate from the snapshot. History is observational and can miss events across abrupt process death. A credential-protected preferences file holds the portable configuration. DataStore holds appearance. Glance receives a minimal status projection after unlock.
 
-The launcher activity uses Navigation Compose. The block task is private, has its own affinity, and returns Home on Back. Health deep links never grant access directly. The OS owns permissions, service binding, direct boot, alarm quotas, device management and suspension exemptions.
+The launcher activity keeps a small page stack and swaps pages in a single frame. The block task is private, has its own affinity, and returns Home on Back. Health deep links never grant access directly. The OS owns permissions, service binding, direct boot, alarm quotas, device management and suspension exemptions.

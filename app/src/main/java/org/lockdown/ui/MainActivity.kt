@@ -7,8 +7,6 @@ import android.content.Intent
 import android.os.*
 import androidx.activity.compose.*
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -17,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.painterResource
@@ -25,7 +24,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
-import androidx.navigation.compose.*
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.*
@@ -47,8 +45,19 @@ class MainActivity : FragmentActivity() {
         super.onCreate(state)
         enableEdgeToEdge()
         ui = Ui(this, engine)
-        if (state == null) receive(intent)
+        val saved = state?.getStringArrayList("stack")
+        if (saved == null) {
+            receive(intent)
+        } else {
+            ui.stack.clear()
+            ui.stack.addAll(saved)
+        }
         setContent { ui.Root() }
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        state.putStringArrayList("stack", ArrayList(ui.stack))
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -107,7 +116,7 @@ fun Ui.Root() = Theme {
         }
         return@Theme
     }
-    val nav = rememberNavController()
+    val saved = rememberSaveableStateHolder()
     val icons = listOf(
         rememberVectorPainter(Icons.Default.Home),
         rememberVectorPainter(Icons.Default.DateRange),
@@ -116,12 +125,15 @@ fun Ui.Root() = Theme {
         rememberVectorPainter(Icons.Default.Settings)
     )
     val labels = listOf(t(R.string.home), t(R.string.schedules), t(R.string.apps), t(R.string.stats), t(R.string.settings))
-    val latest = rememberUpdatedState(f)
-    val entry by nav.currentBackStackEntryAsState()
-    val target = entry?.destination?.route ?: "Home"
+    val target = route
+    if (f.s.onboard) {
+        PreloadInsights(f)
+        installedApps()
+        BackHandler(stack.size > 1) { back() }
+    }
     Scaffold(topBar = {
         if (f.s.onboard && target !in tabs) {
-            TextButton({ nav.navigateUp() }, Modifier.statusBarsPadding()) {
+            TextButton({ back() }, Modifier.statusBarsPadding()) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(t(R.string.back))
@@ -149,51 +161,8 @@ fun Ui.Root() = Theme {
             if (!f.s.onboard) {
                 Onboarding(f)
             } else {
-                NavHost(
-                    nav,
-                    "Home",
-                    enterTransition = { EnterTransition.None },
-                    exitTransition = { ExitTransition.None }
-                ) {
-                    routes.forEach { page ->
-                        composable(page) {
-                            val f = latest.value
-                            val gated = page in listOf("Settings", "Apps", "Schedules", "Owner", "Digest") && f.options.appGate &&
-                                host.getSystemService(KeyguardManager::class.java).isDeviceSecure && !unlock
-                            if (gated) {
-                                Page {
-                                    Title(t(R.string.gate_locked))
-                                    Primary(t(R.string.unlock)) { authenticate() }
-                                }
-                            } else {
-                                when (page) {
-                                    "Home" -> Home(f)
-                                    "Schedules" -> Schedules(f)
-                                    "Apps" -> Apps(f)
-                                    "Settings" -> SettingsPage(f)
-                                    "Health" -> Health(f)
-                                    "Owner" -> Owner(f)
-                                    "Stop" -> Page {
-                                        Title(t(R.string.focus_session))
-                                        Note(host.status(f))
-                                        Primary(t(R.string.stop), f.s.sessions.isNotEmpty() && f.s.sessions.none { it.locked }) {
-                                            stop(f)
-                                            go("Home")
-                                        }
-                                    }
-                                    "Stats" -> Insights(f)
-                                    else -> Digest(f)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (f.s.onboard) {
-                DisposableEffect(nav) {
-                    attach(nav)
-                    onDispose { navigator = null }
-                }
+                // Swap pages in a single frame. An animated host draws both for a moment, which shows as a ghost.
+                saved.SaveableStateProvider(target) { Destination(f, target) }
             }
         }
     }
@@ -201,12 +170,43 @@ fun Ui.Root() = Theme {
 }
 
 @Composable
+private fun Ui.Destination(f: Frame, page: String) {
+    val gated = page in listOf("Settings", "Apps", "Schedules", "Owner", "Digest") && f.options.appGate &&
+        host.getSystemService(KeyguardManager::class.java).isDeviceSecure && !unlock
+    if (gated) {
+        Page {
+            Title(t(R.string.gate_locked))
+            Primary(t(R.string.unlock)) { authenticate() }
+        }
+        return
+    }
+    when (page) {
+        "Home" -> Home(f)
+        "Schedules" -> Schedules(f)
+        "Apps" -> Apps(f)
+        "Settings" -> SettingsPage(f)
+        "Health" -> Health(f)
+        "Owner" -> Owner(f)
+        "Stop" -> Page {
+            Title(t(R.string.focus_session))
+            Note(host.status(f))
+            Primary(t(R.string.stop), f.s.sessions.isNotEmpty() && f.s.sessions.none { it.locked }) {
+                stop(f)
+                go("Home")
+            }
+        }
+        "Stats" -> Insights(f)
+        else -> Digest(f)
+    }
+}
+
+@Composable
 fun Ui.Digest(f: Frame) {
-    val alerts by remember(store) { store.dao.byKind("digest") }.collectAsState(emptyList())
+    val alerts by remember(store) { store.dao.byKind("digest") }.collectAsState(null)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Title(t(R.string.digest)) }
-        if (alerts.isEmpty()) item { Note(t(R.string.empty)) }
-        items(alerts, key = { it.id }) { e ->
+        if (alerts?.isEmpty() == true) item { Note(t(R.string.empty)) }
+        items(alerts.orEmpty(), key = { it.id }) { e ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 AppIcon(e.pkg, 36)
                 Column(Modifier.weight(1f)) {

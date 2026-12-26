@@ -24,6 +24,13 @@ import org.lockdown.data.*
 import org.lockdown.enforce.*
 import org.lockdown.service.*
 
+/** Keeps the longest period loaded from launch, so Stats opens filled and changing the period is instant. */
+@Composable
+fun Ui.PreloadInsights(f: Frame) {
+    val start = f.now.local(f.zone).toLocalDate().minusDays(29).atMinute(0, f.zone)
+    LaunchedEffect(store, start) { store.dao.insights(start).collect { insights = it } }
+}
+
 @Composable
 fun Ui.Insights(f: Frame) {
     var period by rememberSaveable { mutableIntStateOf(1) }
@@ -31,8 +38,7 @@ fun Ui.Insights(f: Frame) {
     val today = f.now.local(f.zone).toLocalDate()
     val dates = List(days) { today.minusDays(days - 1L - it) }
     val start = dates.first().atMinute(0, f.zone)
-    val loaded by remember(store, start) { store.dao.insights(start) }.collectAsState(null)
-    val events = loaded
+    val events = insights
     Page {
         Title(t(R.string.stats))
         Segments(t(R.string.periods).split(" "), period) { period = it }

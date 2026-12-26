@@ -41,18 +41,29 @@ class FlowsTest {
         compose.waitUntil(10000) { compose.onAllNodesWithText("Focus now").fetchSemanticsNodes().isNotEmpty() }
     }
 
-    @Test fun switchTabsWithoutWaitingForAFade() {
+    // Pages have no background of their own, so even one shared frame shows a ghost of the old page.
+    @Test fun tabsNeverShareAFrame() {
         reset()
+        val pages = mapOf("Home" to "Focus now", "Schedules" to "Next 7 days", "Apps" to "Manage profiles", "Settings" to "Appearance")
+        val engine = compose.activity.engine
+        runBlocking { engine.reconcile { it.s.copy(config = Config(listOf(Window("a", "Evening", start = 1200, end = 1260, enabled = false)))) } }
+        compose.waitForIdle()
+        fun visible() = pages.filterValues { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }.keys
         compose.mainClock.autoAdvance = false
         try {
-            for ((tab, content) in listOf("Apps" to "Manage profiles", "Schedules" to "Add schedule", "Home" to "Focus now")) {
+            for (tab in listOf("Schedules", "Apps", "Settings", "Home", "Apps", "Home")) {
                 compose.onNodeWithContentDescription(tab).performClick()
-                compose.mainClock.advanceTimeBy(96)
-                compose.onNodeWithText(content).assertIsDisplayed()
-                if (tab != "Home") compose.onNodeWithText("Focus now").assertDoesNotExist()
+                val frames = List(12) {
+                    compose.mainClock.advanceTimeByFrame()
+                    visible()
+                }
+                android.util.Log.i("TabFrames", "$tab $frames")
+                check(frames.all { it.size == 1 }) { "$tab: $frames" }
+                check(frames.last() == setOf(tab))
             }
         } finally {
             compose.mainClock.autoAdvance = true
+            reset()
         }
     }
 

@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.navigation.NavHostController
 import java.security.*
 import java.util.Base64
 import javax.crypto.SecretKeyFactory
@@ -41,15 +40,20 @@ import org.lockdown.service.*
 class Ui(val host: FragmentActivity, val engine: EnforcementCoordinator) {
     val scope get() = engine.scope
     val store get() = engine.store
-    var route by mutableStateOf("Home")
-        private set
-    var navigator: NavHostController? = null
+
+    // Home is always the root. A tab sits directly on it, and detail pages stack on top.
+    val stack = mutableStateListOf("Home")
+    val route get() = stack.last()
     var prompt by mutableStateOf<Request?>(null)
     var unlock by mutableStateOf(false)
     var pass by mutableStateOf<String?>(null)
     var editing by mutableStateOf<Rule?>(null)
     var revision by mutableIntStateOf(0)
-    var buzz = true
+    val buzz get() = look?.second ?: true
+
+    // The last loaded values, so returning to a page never starts from a blank or default state.
+    var look by mutableStateOf<Pair<String, Boolean>?>(null)
+    var insights by mutableStateOf<List<Event>?>(null)
     fun t(id: Int, vararg args: Any) = host.getString(id, *args)
     fun message(text: String) = host.runOnUiThread { Toast.makeText(host, text, Toast.LENGTH_LONG).show() }
 
@@ -65,34 +69,15 @@ class Ui(val host: FragmentActivity, val engine: EnforcementCoordinator) {
     }
     fun go(page: String, feedback: Boolean = true) {
         host.runOnUiThread {
-            val nav = navigator
-            if (nav == null) {
-                route = page
-            } else if (nav.currentDestination?.route != page) {
-                if (page in tabs) {
-                    // Never restore a detail screen when the user chooses its parent tab.
-                    while (nav.currentDestination?.route !in tabs && nav.previousBackStackEntry != null) {
-                        if (!nav.popBackStack()) break
-                    }
-                    nav.popBackStack("Home", inclusive = false, saveState = true)
-                }
-                if (page != "Home") {
-                    nav.navigate(page) {
-                        launchSingleTop = true
-                        restoreState = page in tabs
-                    }
-                }
-            } else {
-                return@runOnUiThread
-            }
+            if (page == route) return@runOnUiThread
+            if (page in tabs) stack.removeRange(1, stack.size)
+            if (page != "Home") stack.add(page)
             if (feedback && buzz) host.window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
         }
     }
 
-    fun attach(nav: NavHostController) {
-        navigator = nav
-        if (route != "Home") go(route, feedback = false)
-        route = "Home"
+    fun back() {
+        if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
 
     data class Request(val before: Config, val config: Config?, val stop: Boolean, val onboarding: Boolean)

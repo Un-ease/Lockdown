@@ -24,20 +24,43 @@ import org.lockdown.data.*
 import org.lockdown.enforce.*
 import org.lockdown.service.*
 
-// Keep at most 48 128px ARGB icons (3 MiB) across lazy-list recycling.
-private val icons = android.util.LruCache<String, ImageBitmap>(48)
+// Keep at most 96 128px ARGB icons (6 MiB) so the usual phone's full list scrolls and reopens without gaps.
+private const val ICONS = 96
+private val icons = android.util.LruCache<String, ImageBitmap>(ICONS)
+
+// Reading every label takes seconds on a slow phone. Load once per package change in a scope that outlives
+// the page, because a page-scoped load restarts each time the user leaves and returns.
+private object Installed {
+    var apps by mutableStateOf<List<App>?>(null)
+    var key: String? = null
+}
+
+private fun loadIcon(c: android.content.Context, pkg: String, key: String): ImageBitmap? = icons.get(key)
+    ?: runCatching { c.packageManager.getApplicationIcon(pkg).toBitmap(128, 128).asImageBitmap() }.getOrNull()?.also { icons.put(key, it) }
+
+/** Call on the main thread. Does nothing when the list is current. */
+fun Ui.loadApps(generation: Long) {
+    val app = host.applicationContext
+    val key = "$generation:" + host.resources.configuration.locales.toLanguageTags()
+    if (Installed.key == key) return
+    Installed.key = key
+    scope.launch {
+        val loaded = runCatching { Packages.apps(app) }.getOrNull()
+        withContext(Dispatchers.Main) {
+            if (Installed.key == key) {
+                if (loaded == null) Installed.key = null else Installed.apps = loaded
+            }
+        }
+        loaded.orEmpty().take(ICONS).forEach { loadIcon(app, it.pkg, "$generation:${it.pkg}") }
+    }
+}
 
 @Composable
 fun Ui.AppIcon(pkg: String, size: Int = 42, generation: Long = engine.packageRevision.value) {
     val key = "$generation:$pkg"
     var icon by remember(key) { mutableStateOf(icons.get(key)) }
     if (icon == null) {
-        LaunchedEffect(key) {
-            icon = withContext(Dispatchers.IO) {
-                runCatching { host.packageManager.getApplicationIcon(pkg).toBitmap(128, 128).asImageBitmap() }
-                    .getOrNull()?.also { icons.put(key, it) }
-            }
-        }
+        LaunchedEffect(key) { icon = withContext(Dispatchers.IO) { loadIcon(host, pkg, key) } }
     }
     Box(Modifier.size(size.dp)) {
         icon?.let { Image(it, null, Modifier.fillMaxSize()) }
@@ -47,10 +70,8 @@ fun Ui.AppIcon(pkg: String, size: Int = 42, generation: Long = engine.packageRev
 @Composable
 fun Ui.installedApps(): List<App>? {
     val generation by engine.packageRevision.collectAsState()
-    val apps by produceState<List<App>?>(null, revision, generation) {
-        value = withContext(Dispatchers.IO) { Packages.apps(host) }
-    }
-    return apps
+    LaunchedEffect(generation) { loadApps(generation) }
+    return Installed.apps
 }
 
 @Composable

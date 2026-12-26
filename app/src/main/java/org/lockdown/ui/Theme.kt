@@ -42,8 +42,9 @@ private val Night = darkColorScheme(
 
 @Composable
 fun Ui.Theme(alwaysNight: Boolean = false, body: @Composable () -> Unit) {
-    val appearance by store.appearance.collectAsState("System" to true)
-    buzz = appearance.second
+    LaunchedEffect(store) { store.appearance.collect { look = it } }
+    // The window background already covers the few milliseconds this takes.
+    val appearance = look ?: return
     val dark = alwaysNight || when (appearance.first) {
         "Dark" -> true
         "Light" -> false
