@@ -31,6 +31,7 @@ class FlowsTest {
 
     @Test fun onboarding() {
         reset(false)
+        click("Get started")
         repeat(5) {
             compose.waitForIdle()
             val label = if (compose.onAllNodesWithText("Continue").fetchSemanticsNodes().isNotEmpty()) "Continue" else "Skip for now"
@@ -99,7 +100,7 @@ class FlowsTest {
         reset()
         compose.onNodeWithContentDescription("Schedules").performClick()
         click("Add schedule")
-        click("Save")
+        compose.onNodeWithText("Save").performClick()
         compose.waitUntil(10000) { compose.activity.engine.frame.value!!.config.rules.size == 1 }
     }
 
@@ -136,8 +137,32 @@ class FlowsTest {
         )
         runBlocking { engine.reconcile { it.s.copy(config = Config(rules)) } }
         compose.onNodeWithContentDescription("Schedules").performClick()
-        click("All morning")
+        compose.onNode(isToggleable() and hasContentDescription("All morning")).performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText("Locked until", substring = true).fetchSemanticsNodes().isNotEmpty() }
         reset()
+    }
+
+    @Test fun editorValidatesAndDeletes() {
+        reset()
+        val engine = compose.activity.engine
+        runBlocking { engine.reconcile { it.s.copy(config = Config(listOf(Window("a", "Evening", start = 1200, end = 1260, enabled = false)))) } }
+        compose.onNodeWithContentDescription("Schedules").performClick()
+        click("Evening")
+        compose.onNodeWithText("Save").assertIsEnabled()
+        compose.onNode(hasSetTextAction()).performTextClearance()
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+        compose.onNodeWithText("Enter a name.").assertExists()
+        click("Delete schedule")
+        compose.waitUntil(10000) { engine.frame.value!!.config.rules.isEmpty() }
+        reset()
+    }
+
+    @Test fun runningSessionReplacesStartControls() {
+        reset()
+        click("25 min")
+        compose.waitUntil(10000) { compose.onAllNodesWithText("Stop session").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Focus now").assertDoesNotExist()
+        click("Stop session")
+        compose.waitUntil(10000) { compose.onAllNodesWithText("Focus now").fetchSemanticsNodes().isNotEmpty() }
     }
 }

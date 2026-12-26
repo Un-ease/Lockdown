@@ -7,17 +7,54 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import android.telephony.SmsManager
+import android.text.format.DateFormat
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import org.lockdown.R
 import org.lockdown.core.schedule.local
 import org.lockdown.enforce.Frame
 
-fun Long.hm(zone: ZoneId = ZoneId.systemDefault()): String = local(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
+/** Clock times follow the phone's 12 or 24 hour setting everywhere, including tiles and notifications. */
+private fun Context.format(skeleton: String): DateTimeFormatter {
+    val locale = resources.configuration.locales[0]
+    return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+}
+private val Context.hourSkeleton get() = if (DateFormat.is24HourFormat(this)) "H" else "h"
+fun Context.clock(time: LocalTime): String = time.format(format(hourSkeleton + "mm"))
+fun Context.clock(minute: Int) = clock(LocalTime.of(minute / 60, minute % 60))
+fun Context.clock(t: Long, zone: ZoneId) = clock(t.local(zone).toLocalTime())
+fun Context.hour(hour: Int): String = LocalTime.of(hour, 0).format(format(hourSkeleton))
+fun Context.day(date: LocalDate): String = date.format(format("EEEdMMM"))
+
+/** The shortest unambiguous way to name a time near [now]: "5:00 PM", "tomorrow 9:00 AM", "Fri 9:00 AM" or "Mon, Dec 21, 9:00 AM". */
+fun Context.moment(t: Long, now: Long, zone: ZoneId): String {
+    val date = t.local(zone).toLocalDate()
+    val time = clock(t, zone)
+    return when (ChronoUnit.DAYS.between(now.local(zone).toLocalDate(), date)) {
+        0L -> time
+        1L -> getString(R.string.tomorrow_at, time)
+        in 2L..6L -> date.format(format("EEE")) + " " + time
+        else -> day(date) + ", " + time
+    }
+}
+
+/** Between two Pomodoro work intervals of a running session. */
+val Frame.resting get() = !on && s.sessions.any { now in it.start until it.end }
+
 fun Context.status(f: Frame?) = when {
     f == null -> getString(R.string.starting)
     f.until == null -> getString(R.string.idle)
-    else -> getString(if (f.on) R.string.active else R.string.free, f.until.hm(f.zone))
+    else -> getString(
+        when {
+            f.on -> R.string.active
+            f.resting -> R.string.resting
+            else -> R.string.free
+        },
+        moment(f.until, f.now, f.zone)
+    )
 }
 
 fun Context.mainIntent(page: String = "Home") = Intent().setClassName(this, "org.lockdown.ui.MainActivity")

@@ -17,10 +17,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import org.lockdown.R
 import org.lockdown.admin.Admin
@@ -30,7 +33,14 @@ import org.lockdown.data.*
 import org.lockdown.enforce.*
 import org.lockdown.service.*
 
-private data class Step(val label: String, val ok: Boolean, val fix: () -> Unit)
+private data class Step(val text: String, val ok: Boolean, val fix: () -> Unit) {
+    val label get() = text.substringBefore("|")
+    val detail get() = text.substringAfter("|", "")
+}
+
+// The first steps are needed for blocking to work reliably. The rest are optional.
+private const val REQUIRED = 5
+
 private val vendors = mapOf(
     "xiaomi" to "com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity",
     "oppo" to "com.coloros.safecenter/com.coloros.safecenter.permission.startup.StartupAppListActivity",
@@ -117,17 +127,26 @@ private fun Ui.steps(f: Frame): List<Step> {
 }
 
 @Composable
-private fun Ui.Check(step: Step, f: Frame) = Panel {
-    Text(
-        (if (step.ok) "✓  " else "○  ") + step.label,
-        color = if (step.ok) androidx.compose.ui.graphics.Color(0xff348753) else MaterialTheme.colorScheme.error
-    )
-    if (step.ok) {
-        TextButton(step.fix) { Text(t(R.string.open_setting)) }
-    } else {
-        Action(t(R.string.open_setting)) { step.fix() }
-    }
-    if (step.label == t(R.string.autostart)) {
+private fun StepIcon(step: Step, needed: Boolean) = when {
+    step.ok -> Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+    needed -> Icon(Icons.Default.Warning, null, tint = MaterialTheme.colorScheme.error)
+    else -> Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+fun Ui.Health(f: Frame) = Page {
+    Title(t(R.string.health))
+    val list = steps(f)
+    val needed = list.take(REQUIRED)
+    val broken = needed.count { !it.ok }
+    Note(if (broken == 0) t(R.string.ready) else t(R.string.attention_count, broken, needed.size))
+    Section(t(R.string.setup_heading))
+    Group { needed.forEach { Item(it.label, it.detail, { StepIcon(it, true) }, it.fix) } }
+    if (!needed.first().ok && Build.VERSION.SDK_INT >= 33) Note(t(R.string.restricted))
+    Section(t(R.string.additional))
+    Group { list.drop(REQUIRED).forEach { Item(it.label, it.detail, { StepIcon(it, false) }, it.fix) } }
+    Group {
+        // Android can't report the autostart setting, so the user confirms it.
         Toggle(t(R.string.checked), f.s.autoStart) { checked ->
             runTask { engine.reconcile { it.s.copy(autoStart = checked) } }
         }
@@ -135,46 +154,60 @@ private fun Ui.Check(step: Step, f: Frame) = Panel {
 }
 
 @Composable
-fun Ui.Health(f: Frame) = Page {
-    Title(t(R.string.health))
-    val list = steps(f)
-    if (!list.first().ok) Text(t(R.string.restricted))
-    list.take(5).sortedBy { it.ok }.forEach { Check(it, f) }
-    Title(t(R.string.additional))
-    list.drop(5).forEach { Check(it, f) }
-}
-
-@Composable
 fun Ui.Onboarding(f: Frame) {
-    val list = steps(f).take(5)
-    var index by rememberSaveable { mutableIntStateOf(0) }
+    val list = steps(f).take(REQUIRED)
+    var page by rememberSaveable { mutableIntStateOf(0) }
     if (route == "Owner") {
         BackHandler { go("Home") }
         Owner(f)
         return
     }
-    BackHandler(enabled = index > 0) { index-- }
+    BackHandler(enabled = page > 0) { page-- }
     Page {
-        Title(t(R.string.app_name))
-        Text(t(R.string.intro))
-        LinearProgressIndicator({ (index + 1f) / (list.size + 1) }, Modifier.fillMaxWidth())
-        if (index < list.size) {
-            if (index == 0) Text(t(R.string.restricted))
-            Check(list[index], f)
-            Action(if (list[index].ok) t(R.string.next) else t(R.string.skip)) { index++ }
-        } else {
-            var morning by remember { mutableStateOf(false) }
-            var work by remember { mutableStateOf(false) }
-            Toggle(t(R.string.offer_morning), morning) { morning = it }
-            Toggle(t(R.string.offer_work), work) { work = it }
-            Action(t(R.string.finish)) {
-                val rules = buildList {
-                    if (morning) add(Rule("morning", t(R.string.morning)))
-                    if (work) add(Rule("work", t(R.string.work_name), 31, 660, 1020))
+        val step = list.getOrNull(page - 1)
+        if (page > 0) LinearProgressIndicator({ page / (list.size + 1f) }, Modifier.fillMaxWidth())
+        when {
+            page == 0 -> {
+                Surface(shape = MaterialTheme.shapes.extraLarge) {
+                    Column(Modifier.fillMaxWidth().background(remember { nightSky() }).padding(top = 72.dp)) { Horizon(true, null) }
                 }
-                edit(f, f.config.copy(rules = rules), true)
+                Title(t(R.string.welcome))
+                Text(t(R.string.intro))
+                Primary(t(R.string.get_started)) { page++ }
+            }
+            step != null -> {
+                Title(step.label)
+                Text(step.detail)
+                if (page == 1 && !step.ok && Build.VERSION.SDK_INT >= 33) Note(t(R.string.restricted))
+                if (step.ok) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StepIcon(step, true)
+                        Text(t(R.string.allowed_now))
+                    }
+                    Primary(t(R.string.next)) { page++ }
+                } else {
+                    Primary(t(R.string.open_setting), onClick = step.fix)
+                    TextButton({ page++ }, Modifier.fillMaxWidth()) { Text(t(R.string.skip)) }
+                }
+            }
+            else -> FirstSchedules(f)
+        }
+        if (page > 0) TextButton({ page-- }, Modifier.fillMaxWidth()) { Text(t(R.string.previous)) }
+    }
+}
+
+@Composable
+private fun Ui.FirstSchedules(f: Frame) {
+    var picked by remember { mutableStateOf(emptySet<String>()) }
+    val presets = remember { listOf(morning().copy(id = "morning"), workday().copy(id = "work")) }
+    Title(t(R.string.schedule_heading))
+    Text(t(R.string.schedule_note))
+    Group {
+        presets.forEach { rule ->
+            Toggle(rule.name, rule.id in picked, dayNames(rule.days) + ", " + hours(rule)) {
+                picked = if (it) picked + rule.id else picked - rule.id
             }
         }
-        if (index > 0) Action(t(R.string.previous)) { index-- }
     }
+    Primary(t(R.string.finish)) { edit(f, f.config.copy(rules = presets.filter { it.id in picked }), true) }
 }

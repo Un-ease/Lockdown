@@ -21,7 +21,7 @@ fun Frame.subtitle(c: Context): String {
     return if (on) {
         c.getString(R.string.until_next, ((until!! - liveNow() + MIN - 1).coerceAtLeast(0) / MIN).toInt())
     } else if (next != null) {
-        c.getString(R.string.tile_next, next.start.hm(zone))
+        c.getString(R.string.tile_next, c.moment(next.start, now, zone))
     } else {
         c.getString(R.string.idle)
     }
@@ -82,13 +82,16 @@ class FocusWidget : GlanceAppWidget() {
         val title = prefs.getString("status", null) ?: context.getString(R.string.starting)
         val line = prefs.getString("line", null).orEmpty()
         provideContent {
-            Column(GlanceModifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.White).padding(12.dp)) {
-                Text(title, style = TextStyle(fontWeight = FontWeight.Bold))
-                Text(line)
-                Button(
-                    context.getString(R.string.tile_focus),
-                    actionSendBroadcast(Intent(context, Tick::class.java).setAction("quick"))
-                )
+            GlanceTheme {
+                Column(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).padding(12.dp)) {
+                    Text(title, style = TextStyle(GlanceTheme.colors.onSurface, fontWeight = FontWeight.Bold))
+                    Text(line, style = TextStyle(GlanceTheme.colors.onSurfaceVariant))
+                    Spacer(GlanceModifier.height(8.dp))
+                    Button(
+                        context.getString(R.string.tile_focus),
+                        actionSendBroadcast(Intent(context, Tick::class.java).setAction("quick"))
+                    )
+                }
             }
         }
     }
@@ -112,7 +115,7 @@ suspend fun updateWidget(c: Context, f: Frame) {
     val prefs = c.getSharedPreferences("surface", Context.MODE_PRIVATE)
     val status = c.status(f)
     val next = f.windows.firstOrNull { it.start > (f.until ?: f.now) }
-    val line = f.subtitle(c) + if (f.on && next != null) " · " + c.getString(R.string.tile_next, next.start.hm(f.zone)) else ""
+    val line = f.subtitle(c) + if (f.on && next != null) " · " + c.getString(R.string.tile_next, c.moment(next.start, f.now, f.zone)) else ""
     if (prefs.getString("status", null) != status || prefs.getString("line", null) != line) {
         prefs.edit().putString("status", status).putString("line", line).apply()
         if (widgetPinned(c)) FocusWidget().updateAll(c)

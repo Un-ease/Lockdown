@@ -10,11 +10,14 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -33,43 +36,40 @@ import org.lockdown.service.*
 fun Ui.Home(f: Frame) = Page {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary)
-        Text(t(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(t(R.string.app_name), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        IconButton({ go("Digest") }) { Icon(Icons.Default.Notifications, t(R.string.digest)) }
     }
-    StatusRing(f)
     val needsAttention by engine.needsAttention.collectAsState()
     val connected by Guard.connectionState.collectAsState()
     if (!connected || needsAttention) {
         Surface(onClick = { go("Health") }, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.errorContainer) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Info, null, Modifier.size(20.dp))
+                Icon(Icons.Default.Warning, null, Modifier.size(20.dp))
                 Text(
                     t(if (connected) R.string.missing else R.string.disconnected),
-                    Modifier.padding(horizontal = 10.dp).weight(1f),
+                    Modifier.padding(horizontal = 12.dp).weight(1f),
                     style = MaterialTheme.typography.labelLarge
                 )
-                Text(t(R.string.health), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
             }
         }
     }
-    SessionActions()
-    TextButton({ go("Digest") }, Modifier.align(Alignment.CenterHorizontally)) {
-        Icon(Icons.Default.Notifications, null, Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(t(R.string.digest))
-    }
+    StatusCard(f)
+    if (f.on || f.s.sessions.isNotEmpty()) ActiveActions(f)
+    if (f.s.sessions.isEmpty()) SessionActions(f)
 }
 
+internal fun nightSky() = Brush.verticalGradient(listOf(Color(0xFF112A42), Color(0xFF485982)))
+
 @Composable
-private fun Ui.StatusRing(f: Frame) {
+private fun Ui.StatusCard(f: Frame) {
     val night = f.on || MaterialTheme.colorScheme.surface.luminance() < .4f
     val sky = remember(night, f.on) {
-        Brush.verticalGradient(
-            when {
-                f.on -> listOf(Color(0xFF112A42), Color(0xFF485982))
-                night -> listOf(Color(0xFF173C40), Color(0xFF3E716D))
-                else -> listOf(Color(0xFFFFF3D9), Color(0xFFFFD6A6))
-            }
-        )
+        when {
+            f.on -> nightSky()
+            night -> Brush.verticalGradient(listOf(Color(0xFF173C40), Color(0xFF3E716D)))
+            else -> Brush.verticalGradient(listOf(Color(0xFFFFF3D9), Color(0xFFFFD6A6)))
+        }
     }
     val ink = if (night) Color(0xFFF6FAFF) else Color(0xFF193F3A)
     val now = if (f.until == null) f.now else time(f)
@@ -78,130 +78,170 @@ private fun Ui.StatusRing(f: Frame) {
     Surface(shape = MaterialTheme.shapes.extraLarge, contentColor = ink) {
         Column(Modifier.fillMaxWidth().background(sky)) {
             Column(Modifier.padding(start = 22.dp, end = 22.dp, top = 22.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (f.until == null) t(R.string.clear_day) else host.status(f), style = MaterialTheme.typography.titleMedium)
+                Text(host.status(f), style = MaterialTheme.typography.titleMedium)
                 Text(
                     f.until?.let { remaining(it - now) } ?: t(R.string.free_now),
-                    style = if (f.until == null) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
-                val names = if (f.on) {
-                    f.active.filterNot { it.rule.id.startsWith("focus:") }.joinToString { it.rule.name }
-                } else {
-                    f.windows.firstOrNull()?.rule?.name.orEmpty()
+                val names = (if (f.on) f.active else f.windows.take(1)).map {
+                    if (it.rule.id.startsWith("focus:")) t(R.string.focus_session) else it.rule.name
+                }.distinct().joinToString()
+                if (names.isNotBlank()) {
+                    Text(if (f.on) names else t(R.string.up_next, names), style = MaterialTheme.typography.bodyLarge)
                 }
-                if (names.isNotBlank()) Text(names, style = MaterialTheme.typography.bodyMedium)
-                f.windows.firstOrNull { it.start > (if (f.on) f.until!! else f.now) }?.let {
-                    Text(t(R.string.tile_next, it.start.local(f.zone).toLocalDate().toString() + " " + it.start.hm(f.zone)))
+                f.s.passes.filter { f.now in it.start until it.end }.maxByOrNull { it.end }?.let { pass ->
+                    val scope = pass.pkg?.let { " · " + Packages.label(host, it) }.orEmpty()
+                    Text(t(R.string.pass_active, host.clock(pass.end, f.zone)) + scope, style = MaterialTheme.typography.bodyLarge)
                 }
             }
             Horizon(night, progress)
         }
     }
-    if (f.on || f.s.sessions.isNotEmpty()) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (f.s.sessions.isNotEmpty()) {
-                FilledTonalButton(
-                    { stop(f) },
-                    Modifier.weight(1f).widthIn(min = 136.dp).heightIn(min = 58.dp),
-                    enabled = f.s.sessions.none { it.locked },
-                    shape = MaterialTheme.shapes.large
-                ) { Text(t(R.string.stop), textAlign = TextAlign.Center) }
+}
+
+@Composable
+private fun Ui.ActiveActions(f: Frame) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val size = Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp)
+        if (f.s.sessions.isNotEmpty()) {
+            FilledTonalButton({ stop(f) }, size, enabled = f.s.sessions.none { it.locked }, shape = MaterialTheme.shapes.large) {
+                Text(t(R.string.stop), textAlign = TextAlign.Center)
             }
-            if (f.on) {
-                OutlinedButton(
-                    { pass = "" },
-                    Modifier.weight(1f).widthIn(min = 136.dp).heightIn(min = 58.dp),
-                    shape = MaterialTheme.shapes.large
-                ) { Text(t(R.string.emergency), textAlign = TextAlign.Center) }
+        }
+        if (f.on) {
+            OutlinedButton({ pass = "" }, size, shape = MaterialTheme.shapes.large) {
+                Text(t(R.string.emergency), textAlign = TextAlign.Center)
             }
         }
     }
 }
 
 @Composable
-private fun Ui.SessionActions() {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(t(R.string.focus_now), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        var locked by remember { mutableStateOf(false) }
-        Toggle(t(R.string.commit), locked) { locked = it }
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (m in listOf(25, 60, 120)) {
-                Button(
-                    { runTask { engine.focus(m, locked = locked) } },
-                    Modifier.weight(1f).widthIn(min = 78.dp).heightIn(min = 58.dp),
-                    shape = MaterialTheme.shapes.large,
-                    colors = if (m == 25) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
-                    contentPadding = PaddingValues(10.dp)
-                ) { Text(t(R.string.minutes, m), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
-            }
+private fun Ui.SessionActions(f: Frame) {
+    var locked by rememberSaveable { mutableStateOf(false) }
+    var custom by rememberSaveable { mutableStateOf(false) }
+    Section(t(R.string.focus_now))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        for (m in listOf(25, 60, 120)) {
+            Button(
+                { runTask { engine.focus(m, locked = locked) } },
+                Modifier.weight(1f).heightIn(min = 56.dp),
+                shape = MaterialTheme.shapes.large,
+                colors = if (m == 25) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(),
+                contentPadding = PaddingValues(8.dp)
+            ) { Text(t(R.string.minutes, m), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) }
         }
-        var custom by remember { mutableStateOf(false) }
-        TextButton({ custom = !custom }, Modifier.fillMaxWidth()) {
-            Text(t(R.string.custom), Modifier.weight(1f))
+    }
+    Group {
+        Toggle(t(R.string.commit), locked, t(R.string.commit_hint)) { locked = it }
+        Row(
+            Modifier.fillMaxWidth().clickable { custom = !custom }.heightIn(min = 56.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(t(R.string.custom), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Icon(if (custom) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
         }
-        if (custom) {
-            var work by remember { mutableStateOf("25") }
-            var rest by remember { mutableStateOf("5") }
-            var cycles by remember { mutableStateOf("4") }
-            Field(t(R.string.work), work) { work = it }
-            Field(t(R.string.rest), rest) { rest = it }
-            Field(t(R.string.cycles), cycles) { cycles = it }
-            Action(t(R.string.start), work.toIntOrNull() in 1..1440 && rest.toIntOrNull() in 0..120 && cycles.toIntOrNull() in 1..24) {
-                runTask { engine.focus(work.toInt(), rest.toInt(), cycles.toInt(), locked) }
-            }
+        if (custom) CustomSession(f, locked)
+    }
+}
+
+@Composable
+private fun Ui.CustomSession(f: Frame, locked: Boolean) {
+    var work by rememberSaveable { mutableStateOf("25") }
+    var rest by rememberSaveable { mutableStateOf("5") }
+    var cycles by rememberSaveable { mutableStateOf("4") }
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField(t(R.string.work), work, 1..1440, t(R.string.unit_min), Modifier.weight(1f)) { work = it }
+            NumberField(t(R.string.rest), rest, 0..120, t(R.string.unit_min), Modifier.weight(1f)) { rest = it }
+            NumberField(t(R.string.cycles), cycles, 1..24, "×", Modifier.weight(1f)) { cycles = it }
+        }
+        val now = time(f)
+        val session = runCatching { Session(now, work.toInt(), rest.toInt(), cycles.toInt(), locked) }.getOrNull()
+        if (session != null) Note(t(R.string.rounds_summary, session.cycles, session.work, host.moment(session.end, now, f.zone)))
+        Primary(t(R.string.start), session != null) {
+            session?.let { runTask { engine.focus(it.work, it.rest, it.cycles, it.locked) } }
         }
     }
 }
 
 @Composable
 fun Ui.Dialogs(f: Frame) {
-    prompt?.let { request ->
-        DialogBox(t(R.string.confirm_change), { prompt = null }) {
-            val level = Friction.required(f.now, f.active, f.config.profiles)
-            val wait = f.active.maxOfOrNull { it.rule.waitMinutes } ?: 0
-            val left = (f.s.cooldown ?: f.now) + wait * MIN - time(f)
-            var pin by remember { mutableStateOf("") }
-            var typed by remember { mutableStateOf("") }
-            val words = remember { List(50) { t(R.string.words).split(" ").random() }.joinToString(" ") }
-            when (level) {
-                Level.Locked -> Text(t(R.string.locked_note))
-                Level.Cooldown -> Text(remaining(left))
-                Level.Challenge -> {
-                    Text(words)
-                    Field(t(R.string.challenge), typed) { typed = it }
+    prompt?.let { ConfirmChange(f, it) }
+    pass?.let { EmergencyPass(f, it) }
+}
+
+@Composable
+private fun Ui.ConfirmChange(f: Frame, request: Ui.Request) = DialogBox(t(R.string.confirm_change), { prompt = null }) {
+    val level = Friction.required(f.now, f.active, f.config.profiles)
+    val wait = f.active.maxOfOrNull { it.rule.waitMinutes } ?: 0
+    val left = (f.s.cooldown ?: f.now) + wait * MIN - time(f)
+    var pin by remember { mutableStateOf("") }
+    var typed by remember { mutableStateOf("") }
+    val words = remember { List(50) { t(R.string.words).split(" ").random() } }
+    when (level) {
+        Level.Locked -> Text(t(R.string.locked_note))
+        Level.Cooldown -> {
+            Text(remaining(left), style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"))
+            Note(t(R.string.cooldown_note))
+        }
+        Level.Challenge -> {
+            Text(words.joinToString(" "), style = MaterialTheme.typography.bodyMedium)
+            Field(t(R.string.challenge), typed, lines = 3) { typed = it }
+        }
+        Level.Relaxed -> Unit
+    }
+    if (level != Level.Locked) {
+        if (f.options.friend.isNotEmpty()) Field(t(R.string.friend), pin, true) { pin = it }
+        val done = when (level) {
+            Level.Challenge -> typed.lowercase().split(Regex("\\s+")).filter(String::isNotBlank) == words
+            Level.Cooldown -> left <= 0
+            else -> true
+        }
+        Primary(t(R.string.confirm), done && (f.options.friend.isEmpty() || pin.isNotBlank())) { submit(request, level, pin) }
+    }
+}
+
+@Composable
+private fun Ui.EmergencyPass(f: Frame, pkg: String) = DialogBox(t(R.string.emergency), { pass = null }) {
+    var target by remember { mutableStateOf(pkg) }
+    var single by remember { mutableStateOf(pkg.isNotBlank()) }
+    var reason by remember { mutableStateOf("") }
+    var friend by remember { mutableStateOf("") }
+    val o = f.options
+    val used = f.s.passes.count { it.start >= BlockPolicy.weekStart(f.now, f.zone, o.refill) }
+    val left = (o.weekly - used).coerceAtLeast(0)
+    if (!Friction.canPass(f.now, f.zone, f.s.passes, o.refill, o.weekly)) {
+        Text(t(if (left == 0) R.string.no_pass else R.string.pass_running))
+        return@DialogBox
+    }
+    Text(t(R.string.pass_warning, o.passMinutes))
+    Note(t(R.string.passes_left, left, o.weekly))
+    if (pkg.isNotBlank()) {
+        Toggle(t(R.string.all_apps), !single, inset = 0.dp) { single = !it }
+    } else {
+        Toggle(t(R.string.one_app), single, inset = 0.dp) { single = it }
+        if (single) {
+            val apps = installedApps()
+            val blocked = remember(apps, f) { apps.orEmpty().filter { f.decision(it.pkg).blocked } }
+            LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                items(blocked, key = { it.pkg }) { app ->
+                    Option(app.label, selected = target == app.pkg) { target = app.pkg }
                 }
-                Level.Relaxed -> Text(t(R.string.relaxed_note))
             }
-            if (f.options.friend.isNotEmpty()) Field(t(R.string.friend), pin, true) { pin = it }
-            Action(
-                t(R.string.confirm),
-                level != Level.Locked && (level != Level.Challenge || typed == words) &&
-                    (level != Level.Cooldown || left <= 0)
-            ) { submit(request, level, pin) }
         }
     }
-    pass?.let { pkg ->
-        DialogBox(t(R.string.emergency), { pass = null }) {
-            var target by remember { mutableStateOf(pkg) }
-            var reason by remember { mutableStateOf("") }
-            var friend by remember { mutableStateOf("") }
-            val allowed = Friction.canPass(f.now, f.zone, f.s.passes, f.options.refill, f.options.weekly)
-            if (!allowed) Text(t(R.string.no_pass))
-            Text(t(R.string.pass_warning, f.options.passMinutes))
-            if (pkg.isNotBlank()) {
-                Toggle(t(R.string.all_apps), target.isBlank()) { target = if (it) "" else pkg }
+    Field(t(R.string.reason), reason) { reason = it }
+    if (o.friend.isNotEmpty()) Field(t(R.string.friend), friend, true) { friend = it }
+    Primary(t(R.string.use_pass), reason.isNotBlank() && (!single || target.isNotBlank()) && (o.friend.isEmpty() || friend.isNotBlank())) {
+        runTask {
+            if (o.friend.isNotBlank() && !Pin.matches(friend, o.friend)) {
+                message(t(R.string.wrong_pin))
             } else {
-                Field(t(R.string.package_id), target) { target = it.trim() }
-            }
-            Field(t(R.string.reason), reason) { reason = it }
-            if (f.options.friend.isNotEmpty()) Field(t(R.string.friend), friend, true) { friend = it }
-            Action(t(R.string.use_pass), allowed && reason.isNotBlank()) {
-                runTask {
-                    if (f.options.friend.isNotBlank()) check(Pin.matches(friend, f.options.friend))
-                    engine.pass(target.ifBlank { null }, reason)
-                    pass = null
-                }
+                engine.pass(target.takeIf { single }, reason)
+                pass = null
             }
         }
     }
@@ -230,49 +270,64 @@ class BlockScreen : FragmentActivity() {
         engine.sync()
         setContent {
             BackHandler { home() }
-            ui.Theme {
+            ui.Theme(alwaysNight = true) {
                 val frame by engine.frame.collectAsState()
                 frame?.let { f ->
                     val d = f.decision(pkg)
                     LaunchedEffect(f, pkg) { if (!f.on || (!protected && !d.blocked)) home() }
-                    with(ui) {
-                        Scaffold { pad ->
-                            Box(Modifier.padding(pad)) {
-                                Page {
-                                    Spacer(Modifier.height(32.dp))
-                                    AppIcon(pkg, 76)
-                                    Title(
-                                        remember(pkg) {
-                                            runCatching { packageManager.getApplicationInfo(pkg, 0).loadLabel(packageManager).toString() }.getOrDefault(pkg)
-                                        }
-                                    )
-                                    val end = d.until ?: f.until ?: f.now
-                                    Text(t(R.string.blocked, end.hm(f.zone)))
-                                    Title(remaining(end - time(f)))
-                                    Text(f.active.joinToString { it.rule.name + " · " + it.rule.profile })
-                                    Text(remember(pkg) { f.options.lines.random() })
-                                    val sessions = remember(store) { store.dao.byKind("session") }
-                                    val events by sessions.collectAsState(emptyList())
-                                    Text(t(R.string.streak, remember(events) { streak(events).first }))
-                                    Action(t(R.string.go_home)) { home() }
-                                    var open by remember { mutableStateOf(false) }
-                                    Action(t(R.string.allowed_app)) { open = !open }
-                                    if (open) {
-                                        val apps = installedApps()
-                                        remember(apps, f) { apps.orEmpty().filter { !f.decision(it.pkg).blocked } }.forEach { app ->
-                                            Action(app.label) {
-                                                packageManager.getLaunchIntentForPackage(app.pkg)?.let { startActivity(it) }
-                                                finish()
-                                            }
-                                        }
-                                    }
-                                    Action(t(R.string.emergency)) { pass = pkg }
-                                }
-                                Dialogs(f)
-                            }
-                        }
+                    ui.Blocked(f, pkg, protected, d.until ?: f.until ?: f.now, { home() }) { app ->
+                        packageManager.getLaunchIntentForPackage(app)?.let { startActivity(it) }
+                        finish()
                     }
+                    ui.Dialogs(f)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Ui.Blocked(f: Frame, pkg: String, protected: Boolean, end: Long, home: () -> Unit, open: (String) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().background(remember { nightSky() })) {
+        Column(
+            Modifier.weight(1f).widthIn(max = 480.dp).align(Alignment.CenterHorizontally).statusBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            AppIcon(pkg, 64)
+            Text(
+                if (protected) t(R.string.blocked_settings) else t(R.string.blocked_app, appName(pkg)),
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                remaining(end - time(f)),
+                style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(host.status(f))
+            Text(
+                remember(pkg) { f.options.lines.random() },
+                Modifier.padding(vertical = 12.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                fontStyle = FontStyle.Italic,
+                textAlign = TextAlign.Center
+            )
+            Primary(t(R.string.go_home), onClick = home)
+            TextButton({ choosing = true }) { Text(t(R.string.allowed_app)) }
+            TextButton({ pass = pkg }) { Text(t(R.string.emergency)) }
+        }
+        Horizon(true, null)
+        Box(Modifier.fillMaxWidth().background(FrontRidge).navigationBarsPadding())
+    }
+    if (choosing) {
+        DialogBox(t(R.string.allowed_app), { choosing = false }) {
+            val apps = installedApps()
+            val allowed = remember(apps, f) { apps.orEmpty().filter { it.pkg != host.packageName && !f.decision(it.pkg).blocked } }
+            LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                items(allowed, key = { it.pkg }) { app -> Item(app.label, leading = { AppIcon(app.pkg, 32) }) { open(app.pkg) } }
             }
         }
     }

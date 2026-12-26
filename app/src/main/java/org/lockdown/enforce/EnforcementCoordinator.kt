@@ -231,7 +231,7 @@ class EnforcementCoordinator @Inject constructor(
                 passes = f.s.passes.filterNot { it.pkg == pkg }
             )
         }
-        if (installed && pkg !in Packages.essential(c)) Notices.send(c, 3, Notices.base(c, c.getString(R.string.new_app, pkg)).build())
+        if (installed && pkg !in Packages.essential(c)) Notices.send(c, 3, Notices.base(c, c.getString(R.string.new_app, Packages.label(c, pkg))).build())
     }
 
     suspend fun requestRemoval() {

@@ -1,1 +1,4 @@
-<resources><color name="ink">#132F39</color></resources>
+<resources>
+    <color name="ink">#132F39</color>
+    <color name="window">#FBF8F1</color>
+</resources>

@@ -23,6 +23,10 @@ Room stores one serialized policy snapshot so a process can never read half an i
 
 ## UI and recovery
 
+- Use one fixed day and night palette drawn from the Horizon artwork instead of wallpaper colors, so the artwork, block screen and controls match. The block screen is always night.
+- Each screen or dialog has at most one Primary button. Lists use Item and Toggle rows inside a Group. Show app labels, never package names, outside app details. Clock times follow the phone's 12 or 24 hour setting.
+- Edit a schedule on the Schedules page, not in a dialog. Home hides the start controls while a quick session runs.
+
 The activity for normal navigation is separate from a private, excluded block task. Never display private app or alert details over the keyguard. Settings use the device credential as biometric fallback. A lost friend PIN can be reset outside focus after the cooling period. Keep the SMS recipient and friend PIN verifier out of portable exports and preserve both on import. Hard mode removal waits 24 hours. For an otherwise continuous weekly schedule and no outstanding quick session, the explicit recovery button ends the schedules before clearing owner status.
 
 ## Measurement and distribution

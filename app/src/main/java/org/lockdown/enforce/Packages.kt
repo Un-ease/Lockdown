@@ -89,5 +89,8 @@ object Packages {
             }.sortedBy { it.label.lowercase() }
     }
 
+    fun label(c: Context, pkg: String): String =
+        runCatching { c.packageManager.getApplicationInfo(pkg, 0).loadLabel(c.packageManager).toString() }.getOrDefault(pkg)
+
     fun owner(c: Context) = c.getSystemService(DevicePolicyManager::class.java).isDeviceOwnerApp(c.packageName)
 }

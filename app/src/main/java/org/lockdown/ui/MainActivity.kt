@@ -13,12 +13,13 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -85,27 +86,6 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable
-fun Ui.Theme(body: @Composable () -> Unit) {
-    val appearance by store.appearance.collectAsState("System" to true)
-    buzz = appearance.second
-    val dark = when (appearance.first) {
-        "Dark" -> true
-        "Light" -> false
-        else -> isSystemInDarkTheme()
-    }
-    val colors = if (Build.VERSION.SDK_INT >= 31) {
-        if (dark) dynamicDarkColorScheme(host) else dynamicLightColorScheme(host)
-    } else if (dark) {
-        darkColorScheme()
-    } else {
-        lightColorScheme()
-    }
-    MaterialTheme(colorScheme = colors) {
-        Surface(Modifier.fillMaxSize()) { body() }
-    }
-}
-
-@Composable
 fun Ui.Root() = Theme {
     val state by engine.frame.collectAsState()
     val f = state
@@ -117,7 +97,7 @@ fun Ui.Root() = Theme {
         }
         Box(Modifier.fillMaxSize(), Alignment.Center) {
             if (retry) {
-                Column {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(t(R.string.failed))
                     Action(t(R.string.retry)) { engine.sync() }
                 }
@@ -128,7 +108,13 @@ fun Ui.Root() = Theme {
         return@Theme
     }
     val nav = rememberNavController()
-    val icons = listOf(Icons.Default.Home, Icons.Default.DateRange, Icons.AutoMirrored.Filled.List, Icons.Default.Star, Icons.Default.Settings)
+    val icons = listOf(
+        rememberVectorPainter(Icons.Default.Home),
+        rememberVectorPainter(Icons.Default.DateRange),
+        painterResource(R.drawable.ic_apps),
+        painterResource(R.drawable.ic_stats),
+        rememberVectorPainter(Icons.Default.Settings)
+    )
     val labels = listOf(t(R.string.home), t(R.string.schedules), t(R.string.apps), t(R.string.stats), t(R.string.settings))
     val latest = rememberUpdatedState(f)
     val entry by nav.currentBackStackEntryAsState()
@@ -136,13 +122,14 @@ fun Ui.Root() = Theme {
     Scaffold(topBar = {
         if (f.s.onboard && target !in tabs) {
             TextButton({ nav.navigateUp() }, Modifier.statusBarsPadding()) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(t(R.string.back))
             }
         }
     }, bottomBar = {
-        if (f.s.onboard && target in tabs) {
-            NavigationBar {
+        if (f.s.onboard && target in tabs && !(target == "Schedules" && editing != null)) {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                 tabs.forEachIndexed { i, p ->
                     NavigationBarItem(
                         selected = target == p,
@@ -158,7 +145,7 @@ fun Ui.Root() = Theme {
             }
         }
     }) { padding ->
-        Box(Modifier.padding(padding)) {
+        Box(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
             if (!f.s.onboard) {
                 Onboarding(f)
             } else {
@@ -174,7 +161,10 @@ fun Ui.Root() = Theme {
                             val gated = page in listOf("Settings", "Apps", "Schedules", "Owner", "Digest") && f.options.appGate &&
                                 host.getSystemService(KeyguardManager::class.java).isDeviceSecure && !unlock
                             if (gated) {
-                                Page { Action(t(R.string.unlock)) { authenticate() } }
+                                Page {
+                                    Title(t(R.string.gate_locked))
+                                    Primary(t(R.string.unlock)) { authenticate() }
+                                }
                             } else {
                                 when (page) {
                                     "Home" -> Home(f)
@@ -184,7 +174,9 @@ fun Ui.Root() = Theme {
                                     "Health" -> Health(f)
                                     "Owner" -> Owner(f)
                                     "Stop" -> Page {
-                                        Action(t(R.string.stop)) {
+                                        Title(t(R.string.focus_session))
+                                        Note(host.status(f))
+                                        Primary(t(R.string.stop), f.s.sessions.isNotEmpty() && f.s.sessions.none { it.locked }) {
                                             stop(f)
                                             go("Home")
                                         }
@@ -211,14 +203,20 @@ fun Ui.Root() = Theme {
 @Composable
 fun Ui.Digest(f: Frame) {
     val alerts by remember(store) { store.dao.byKind("digest") }.collectAsState(emptyList())
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { Title(t(R.string.digest)) }
-        if (alerts.isEmpty()) item { Text(t(R.string.empty)) }
+        if (alerts.isEmpty()) item { Note(t(R.string.empty)) }
         items(alerts, key = { it.id }) { e ->
-            Panel {
-                Text(e.pkg, style = MaterialTheme.typography.titleSmall)
-                Text(e.detail)
-                Text(e.time.local(f.zone).toLocalDate().toString() + " · " + e.time.hm(f.zone))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                AppIcon(e.pkg, 36)
+                Column(Modifier.weight(1f)) {
+                    Text(e.detail.ifBlank { appName(e.pkg) })
+                    Text(
+                        appName(e.pkg) + " · " + host.moment(e.time, f.now, f.zone),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Lockdown" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window</item>
+    </style>
+    <!-- The block screen is always night, so it must never flash a light window first. -->
+    <style name="Theme.Lockdown.Block" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+    </style>
+</resources>

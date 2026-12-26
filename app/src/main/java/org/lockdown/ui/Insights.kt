@@ -3,17 +3,22 @@
 package org.lockdown.ui
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.*
+import java.time.LocalDate
 import org.lockdown.R
-import org.lockdown.core.policy.*
 import org.lockdown.core.schedule.*
 import org.lockdown.data.*
 import org.lockdown.enforce.*
@@ -21,76 +26,208 @@ import org.lockdown.service.*
 
 @Composable
 fun Ui.Insights(f: Frame) {
-    val windows = t(R.string.periods).split(" ")
-    var period by remember { mutableIntStateOf(0) }
+    var period by rememberSaveable { mutableIntStateOf(1) }
     val days = listOf(1, 7, 30)[period]
     val today = f.now.local(f.zone).toLocalDate()
-    val first = today.minusDays(days - 1L)
-    val start = first.atMinute(0, f.zone)
-    val events by remember(store, start) { store.dao.insights(start) }.collectAsState(emptyList())
-    val rows = events.filter { it.time >= start }
-    val blocks = rows.filter { it.kind == "block" }
-    val sessions = rows.filter { it.kind == "session" }
-    val passes = rows.filter { it.kind == "pass" }
-    val peeks = rows.filter { it.kind == "peek" }
-    val complete = rows.count { it.kind == "adherent" }
-    val scheduled = complete + rows.count { it.kind == "interrupted" }
-    val (current, longest) = streak(events)
-    val active = f.s.activeSince?.let { f.now - maxOf(it, start) } ?: 0L
-    val duration = sessions.sumOf { minOf(it.duration, it.time - start) } + active
-    val daily = blocks.groupingBy { it.time.local(f.zone).toLocalDate() }.eachCount()
-    val hourly = blocks.groupingBy { it.time.local(f.zone).hour }.eachCount()
-    val calendar = events.filter { it.kind == "session" }.map { it.time.local(f.zone).toLocalDate() }.toSet()
-    val color = MaterialTheme.colorScheme.primary
+    val dates = List(days) { today.minusDays(days - 1L - it) }
+    val start = dates.first().atMinute(0, f.zone)
+    val loaded by remember(store, start) { store.dao.insights(start) }.collectAsState(null)
+    val events = loaded
     Page {
         Title(t(R.string.stats))
-        Choices(windows, windows[period]) { period = windows.indexOf(it) }
-        Panel {
-            Text(t(R.string.summary_counts, blocks.size, passes.size, peeks.map { it.pkg to it.time.local(f.zone).toLocalDate() }.distinct().size))
-            Text(t(R.string.focus_minutes, duration / MIN, sessions.size))
-            Text(t(R.string.save_time, blocks.size * f.options.savedMinutes))
-            Text(t(R.string.peek_time, peeks.sumOf { it.duration } / 1000))
-            if (scheduled > 0) Text(t(R.string.adherence, complete * 100 / scheduled))
-        }
-        if (rows.isEmpty()) Text(t(R.string.empty))
-        Title(t(R.string.daily))
-        val counts = List(days) { daily[first.plusDays(it.toLong())] ?: 0 }
-        Canvas(Modifier.fillMaxWidth().height(124.dp).semantics { contentDescription = counts.joinToString() }) {
-            val width = size.width / days
-            counts.forEachIndexed { i, count ->
-                val h = size.height * count / maxOf(1, counts.max())
-                drawRoundRect(color, Offset(width * i, size.height - h), Size(width * .82f, h), CornerRadius(6f))
+        Segments(t(R.string.periods).split(" "), period) { period = it }
+        if (events == null) return@Page
+        val rows = events.filter { it.time >= start }
+        val sessions = events.filter { it.kind == "session" }
+        val focus = remember(events, f, days) {
+            val spans = sessions.map { it.time - it.duration to it.time } + listOfNotNull(f.s.activeSince?.let { it to f.now })
+            // Overnight blocks count toward each day they touch.
+            dates.map { date ->
+                val from = date.atMinute(0, f.zone)
+                val to = date.plusDays(1).atMinute(0, f.zone)
+                spans.sumOf { (a, b) -> (minOf(b, to) - maxOf(a, from)).coerceAtLeast(0) }
             }
         }
-        Text("$first → $today")
-        Title(t(R.string.by_hour))
-        FlowRow {
-            for (hour in 0..23) {
-                val count = hourly[hour] ?: 0
-                val alpha = .06f + .42f * count / maxOf(1, hourly.values.maxOrNull() ?: 0)
-                Text("%02d · %d".format(hour, count), Modifier.padding(2.dp).background(color.copy(alpha)).padding(8.dp))
-            }
+        if (rows.isEmpty() && focus.sum() == 0L) {
+            Note(t(R.string.none_yet))
+        } else {
+            Summary(f, rows, focus.sum())
+            Charts(f, dates, rows.filter { it.kind == "block" }, focus)
         }
-        Title(t(R.string.top))
-        blocks.groupingBy { it.pkg }.eachCount().entries.sortedByDescending { it.value }.take(10).forEach {
-            Text(it.key + " · " + it.value)
-        }
-        Panel {
-            Title(t(R.string.streak, current))
-            Text(t(R.string.longest, longest))
-            listOf(3, 7, 14, 30, 60, 100).lastOrNull { longest >= it }?.let { Text(t(R.string.milestone, it)) }
-            FlowRow {
-                repeat(30) {
-                    val date = today.minusDays(29L - it)
-                    Text(
-                        date.dayOfMonth.toString(),
-                        Modifier.padding(3.dp).background(color.copy(if (date in calendar) .45f else .04f))
-                            .padding(6.dp).semantics { contentDescription = "$date · ${date in calendar}" }
-                    )
+        Streak(sessions.map { it.time.local(f.zone).toLocalDate() }.toSet(), streak(sessions), today)
+        val passes = rows.filter { it.kind == "pass" }
+        if (passes.isNotEmpty()) {
+            Section(t(R.string.past_passes))
+            passes.forEach { pass ->
+                Column {
+                    Text(pass.detail)
+                    val scope = if (pass.pkg.isBlank()) t(R.string.everything) else appName(pass.pkg)
+                    Note(scope + " · " + host.moment(pass.time, f.now, f.zone))
                 }
             }
         }
-        if (passes.isNotEmpty()) Title(t(R.string.past_passes))
-        passes.forEach { Text(it.time.hm(f.zone) + " · " + it.pkg + " · " + it.detail) }
+    }
+}
+
+@Composable
+private fun Ui.Summary(f: Frame, rows: List<Event>, focused: Long) {
+    fun count(kind: String) = rows.count { it.kind == kind }
+    val kept = count("adherent")
+    val scheduled = kept + count("interrupted")
+    val peeked = rows.filter { it.kind == "peek" }.sumOf { it.duration }
+    val tiles = buildList {
+        add(t(R.string.focused_time) to span(focused))
+        add(t(R.string.attempts) to count("block").toString())
+        add(t(R.string.save_time) to span(count("block") * f.options.savedMinutes * MIN))
+        add(t(R.string.sessions_count) to count("session").toString())
+        if (scheduled > 0) add(t(R.string.adherence) to "${kept * 100 / scheduled}%")
+        if (peeked > 0) add(t(R.string.peek_total) to span(peeked))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // An odd tile count gives the focused time a full row instead of leaving a hole at the end.
+        val lead = tiles.size % 2
+        (listOf(tiles.take(lead)).filter { it.isNotEmpty() } + tiles.drop(lead).chunked(2)).forEach { pair ->
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { (label, value) ->
+                    Surface(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
+                        Column(Modifier.padding(16.dp).semantics(mergeDescendants = true) {}) {
+                            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                            Note(label)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Ui.Charts(f: Frame, dates: List<LocalDate>, blocks: List<Event>, focus: List<Long>) {
+    val axis: @Composable () -> Unit = {
+        val week = dates.size == 7
+        Row(Modifier.fillMaxWidth()) {
+            val labels = if (week) dates.map { days()[it.dayOfWeek.value - 1] } else listOf(0, 10, 20).map { host.day(dates[it]) }
+            labels.forEach {
+                Text(
+                    it,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = if (week) TextAlign.Center else TextAlign.Start,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+    if (dates.size > 1) {
+        if (focus.any { it > 0 }) {
+            Section(t(R.string.focus_daily))
+            Bars(focus, { t(R.string.bar_focus, host.day(dates[it]), span(focus[it])) }, axis)
+        }
+        val counts = remember(blocks, dates) {
+            val daily = blocks.groupingBy { it.time.local(f.zone).toLocalDate() }.eachCount()
+            dates.map { (daily[it] ?: 0).toLong() }
+        }
+        if (blocks.isNotEmpty()) {
+            Section(t(R.string.daily))
+            Bars(counts, { t(R.string.bar_focus, host.day(dates[it]), counts[it].toString()) }, axis)
+        }
+    }
+    if (blocks.isEmpty()) return
+    val hourly = remember(blocks) {
+        val counts = blocks.groupingBy { it.time.local(f.zone).hour }.eachCount()
+        List(24) { (counts[it] ?: 0).toLong() }
+    }
+    Section(t(R.string.by_hour))
+    Bars(hourly, { t(R.string.bar_focus, host.hour(it), hourly[it].toString()) }) { HourAxis() }
+    Section(t(R.string.top))
+    val top = remember(blocks) { blocks.groupingBy { it.pkg }.eachCount().entries.sortedByDescending { it.value }.take(5) }
+    top.forEach { (pkg, count) ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            AppIcon(pkg, 32)
+            Text(appName(pkg), Modifier.weight(1f))
+            Text(count.toString(), fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** A single-series bar chart. The caption names the largest bar until the user taps another one. */
+@Composable
+private fun Ui.Bars(values: List<Long>, describe: (Int) -> String, axis: @Composable () -> Unit) {
+    var picked by remember(values) { mutableStateOf<Int?>(null) }
+    val color = MaterialTheme.colorScheme.primary
+    val base = MaterialTheme.colorScheme.outlineVariant
+    val most = values.max().coerceAtLeast(1)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Note(picked?.let(describe) ?: t(R.string.peak, describe(values.indexOf(values.max()))))
+        val spoken = values.indices.filter { values[it] > 0 }.joinToString { describe(it) }
+        Canvas(
+            Modifier.fillMaxWidth().height(112.dp).semantics { contentDescription = spoken }.pointerInput(values) {
+                detectTapGestures { point ->
+                    val i = (point.x / size.width * values.size).toInt().coerceIn(values.indices)
+                    picked = i.takeIf { it != picked }
+                }
+            }
+        ) {
+            val slot = size.width / values.size
+            val width = (slot - 2.dp.toPx()).coerceAtMost(24.dp.toPx())
+            val radius = CornerRadius(minOf(4.dp.toPx(), width / 2))
+            values.forEachIndexed { i, value ->
+                if (value == 0L) return@forEachIndexed
+                val height = (size.height * value / most).coerceAtLeast(3.dp.toPx())
+                val left = slot * i + (slot - width) / 2
+                val bar = Path().apply {
+                    addRoundRect(RoundRect(Rect(left, size.height - height, left + width, size.height), topLeft = radius, topRight = radius))
+                }
+                drawPath(bar, color, alpha = if (picked == null || picked == i) 1f else .4f)
+            }
+            drawLine(base, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+        }
+        axis()
+    }
+}
+
+@Composable
+private fun Ui.Streak(focused: Set<LocalDate>, runs: Pair<Int, Int>, today: LocalDate) = Panel {
+    val (current, longest) = runs
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(t(R.string.streak, current), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Note(t(R.string.longest, longest))
+    }
+    val monday = today.minusDays(today.dayOfWeek.value - 1L).minusWeeks(4)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row {
+            days().forEach { Text(it.take(1), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall) }
+        }
+        repeat(5) { week ->
+            Row {
+                repeat(7) { day ->
+                    val date = monday.plusDays(week * 7L + day)
+                    val done = date in focused
+                    val spoken = host.day(date) + ", " + t(if (done) R.string.focused_day else R.string.unfocused_day)
+                    Box(Modifier.weight(1f), Alignment.Center) {
+                        if (date <= today) {
+                            Box(
+                                Modifier.size(
+                                    30.dp
+                                ).background(if (done) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, CircleShape)
+                                    .clearAndSetSemantics { contentDescription = spoken },
+                                Alignment.Center
+                            ) {
+                                Text(
+                                    date.dayOfMonth.toString(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (done) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

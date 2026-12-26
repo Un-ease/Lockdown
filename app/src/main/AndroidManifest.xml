@@ -14,14 +14,14 @@
     <uses-feature android:name="android.hardware.telephony" android:required="false"/>
     <application android:name=".di.Lockdown" android:label="@string/app_name" android:allowBackup="true" android:fullBackupContent="@xml/backup"
         android:dataExtractionRules="@xml/extraction" android:icon="@mipmap/ic_launcher">
-        <activity android:name=".ui.MainActivity" android:launchMode="singleTop" android:exported="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".ui.MainActivity" android:launchMode="singleTop" android:exported="true" android:theme="@style/Theme.Lockdown">
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <activity android:name=".ui.BlockScreen" android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        <activity android:name=".ui.BlockScreen" android:theme="@style/Theme.Lockdown.Block"
             android:exported="false" android:launchMode="singleTask" android:excludeFromRecents="true" android:taskAffinity="org.lockdown.guard"/>
         <service android:name=".service.FocusTile" android:icon="@drawable/ic_lock" android:label="@string/tile_focus" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>

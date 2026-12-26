@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
 
+internal val FrontRidge = Color(0xFF102632)
+
 // A static panorama. Only the small progress arc needs to change during a session.
 @Composable
 internal fun Horizon(night: Boolean, progress: Float?) {
@@ -42,7 +44,7 @@ internal fun Horizon(night: Boolean, progress: Float?) {
             val back = if (night) Color(0xFF51638A) else Color(0xFFF3B784)
             val mid = if (night) Color(0xFF34516B) else Color(0xFF91B5A4)
             val near = if (night) Color(0xFF1B3949) else Color(0xFF487F74)
-            val front = if (night) Color(0xFF102632) else Color(0xFF204F4B)
+            val front = if (night) FrontRidge else Color(0xFF204F4B)
             ridge(back) {
                 moveTo(0f, .45f * h)
                 cubicTo(w * .26f, h * .88f, w * .44f, h * .12f, w * .64f, h * .51f)
