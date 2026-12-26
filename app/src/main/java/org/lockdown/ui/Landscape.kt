@@ -13,8 +13,10 @@ import androidx.compose.ui.unit.dp
 // A static panorama. Only the small progress arc needs to change during a session.
 @Composable
 internal fun Horizon(night: Boolean, progress: Float?) {
+    val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val artHeight = (height - 560).coerceIn(72, 118).dp
     val sun = if (night) Color(0xFFFFF1CC) else Color(0xFFFFAA57)
-    Box(Modifier.fillMaxWidth().height(118.dp)) {
+    Box(Modifier.fillMaxWidth().height(artHeight)) {
         Canvas(Modifier.fillMaxSize().graphicsLayer()) {
             val w = size.width
             val h = size.height

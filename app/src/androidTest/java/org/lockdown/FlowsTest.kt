@@ -1,14 +1,18 @@
 package org.lockdown
 
+import android.view.accessibility.AccessibilityEvent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.lockdown.core.schedule.Level
 import org.lockdown.core.schedule.Rule as Window
 import org.lockdown.data.Config
 import org.lockdown.data.Snapshot
+import org.lockdown.service.Guard
 import org.lockdown.ui.MainActivity
 
 // Run only on a disposable instrumentation profile.
@@ -27,7 +31,7 @@ class FlowsTest {
 
     @Test fun onboarding() {
         reset(false)
-        repeat(12) {
+        repeat(5) {
             compose.waitForIdle()
             val label = if (compose.onAllNodesWithText("Continue").fetchSemanticsNodes().isNotEmpty()) "Continue" else "Skip for now"
             click(label)
@@ -51,6 +55,46 @@ class FlowsTest {
         }
     }
 
+    // Instrumentation force-stops the service. With -e testGuard true, enable it on
+    // the disposable emulator after instrumentation starts, before the first timeout.
+    @Test fun repairLostWindowSubscription() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("testGuard") == "true")
+        reset()
+        val engine = compose.activity.engine
+        val expected = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        fun mask() = Guard.instance?.serviceInfo?.eventTypes
+        try {
+            runBlocking { engine.focus(1) }
+            compose.waitUntil(10000) { mask() == expected }
+            compose.runOnIdle {
+                val guard = checkNotNull(Guard.instance)
+                guard.serviceInfo = guard.serviceInfo.apply { eventTypes = 0 }
+                check(mask() == 0)
+            }
+            compose.waitUntil(8000) { mask() == expected }
+        } finally {
+            reset()
+        }
+        compose.waitUntil(5000) { mask() == 0 }
+    }
+
+    @Test fun healthReturnsToSettings() {
+        reset()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        click("Health")
+        compose.onNodeWithText("Back").performClick()
+        compose.onNodeWithText("Device Owner setup").assertIsDisplayed()
+    }
+
+    @Test fun appSearchSurvivesTabSwitch() {
+        reset()
+        compose.onNodeWithContentDescription("Apps").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("clock")
+        compose.onNodeWithContentDescription("Home").performClick()
+        compose.onNodeWithContentDescription("Apps").performClick()
+        compose.onNodeWithText("clock").assertExists()
+    }
+
     @Test fun addSchedule() {
         reset()
         compose.onNodeWithContentDescription("Schedules").performClick()
@@ -59,13 +103,28 @@ class FlowsTest {
         compose.waitUntil(10000) { compose.activity.engine.frame.value!!.config.rules.size == 1 }
     }
 
+    @Test fun defaultFocusLeavesEverydayAppsAvailable() {
+        reset()
+        val engine = compose.activity.engine
+        try {
+            val frame = runBlocking { engine.focus(1) }
+            check(frame.decision("com.android.chrome").blocked)
+            check(frame.decision("com.instagram.android").blocked)
+            check(!frame.decision("com.google.android.calendar").blocked)
+            check(!frame.decision("com.google.android.gms").blocked)
+            check(!frame.decision("example.newapp").blocked)
+        } finally {
+            reset()
+        }
+    }
+
     @Test fun toggleApp() {
         reset()
         compose.onNodeWithContentDescription("Apps").performClick()
-        val enabled = isToggleable() and isEnabled() and isOff()
+        val enabled = isToggleable() and isEnabled() and isOn()
         compose.waitUntil(10000) { compose.onAllNodes(enabled).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(enabled).onFirst().performClick()
-        compose.waitUntil(10000) { compose.activity.engine.frame.value!!.config.profiles.getValue("Default").overrides.containsValue(true) }
+        compose.waitUntil(10000) { compose.activity.engine.frame.value!!.config.profiles.getValue("Default").overrides.containsValue(false) }
     }
 
     @Test fun lockedFriction() {

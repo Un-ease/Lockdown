@@ -83,6 +83,7 @@ fun Ui.SettingsPage(f: Frame) {
                     Title(t(R.string.settings))
                     Action(t(R.string.health)) { go("Health") }
                     Action(t(R.string.owner)) { go("Owner") }
+                    Text(t(R.string.appearance_heading), style = MaterialTheme.typography.titleMedium)
                     val themes = t(R.string.themes).split("|")
                     Choices(themes, appearance.first) { runTask { store.appearance(it, appearance.second) } }
                     Toggle(t(R.string.haptics), appearance.second) { runTask { store.appearance(appearance.first, it) } }
@@ -105,7 +106,8 @@ fun Ui.SettingsPage(f: Frame) {
                             Action(t(R.string.cancel)) { runTask { engine.reconcile { it.s.copy(pending = null) } } }
                         }
                     }
-                    Text(t(R.string.delay_note))
+                    Text(t(R.string.protection_heading), style = MaterialTheme.typography.titleMedium)
+                    Text(t(R.string.delay_note), style = MaterialTheme.typography.bodySmall)
                 }
             }
             item {
@@ -126,6 +128,7 @@ fun Ui.SettingsPage(f: Frame) {
             }
             item {
                 Panel {
+                    Text(t(R.string.limits_heading), style = MaterialTheme.typography.titleMedium)
                     Field(t(R.string.delay), delay) { delay = it }
                     Field(t(R.string.weekly_limit), passes) { passes = it }
                     Field(t(R.string.pass_time), duration) { duration = it }
@@ -154,6 +157,7 @@ fun Ui.SettingsPage(f: Frame) {
             }
             item {
                 Panel {
+                    Text(t(R.string.friend_heading), style = MaterialTheme.typography.titleMedium)
                     Field(t(R.string.friend), pin, true) { pin = it }
                     Action(t(R.string.set_pin), pin.matches(Regex("[0-9]{4,12}"))) {
                         val value = pin
@@ -163,6 +167,7 @@ fun Ui.SettingsPage(f: Frame) {
                     if (o.friend.isNotEmpty()) Action(t(R.string.clear_pin)) { save(o.copy(friend = "")) }
                 }
             }
+            item { Text(t(R.string.backup_heading), style = MaterialTheme.typography.titleMedium) }
             item { Text(t(R.string.backup_note)) }
             item { Action(t(R.string.export)) { export.launch("lockdown.json") } }
             item { Action(t(R.string.import_json)) { load.launch(arrayOf("application/json", "text/plain")) } }
@@ -210,5 +215,5 @@ fun Ui.Owner(f: Frame) = Page {
             Action(t(R.string.cancel)) { runTask { engine.reconcile { it.s.copy(removal = null) } } }
         }
     }
-    Action(t(R.string.previous)) { go("Home") }
+    if (!f.s.onboard) Action(t(R.string.previous)) { go("Home") }
 }

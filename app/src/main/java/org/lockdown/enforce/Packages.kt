@@ -6,6 +6,7 @@ import android.content.pm.*
 import android.provider.*
 import android.telecom.TelecomManager
 import android.view.inputmethod.InputMethodManager
+import org.lockdown.core.policy.BlockPolicy
 
 data class App(val pkg: String, val label: String, val system: Boolean, val suggest: Boolean)
 
@@ -18,19 +19,27 @@ object Packages {
         "com.sec.android.app.sbrowser" to "location_bar_edit_text"
     )
     private val essentials = setOf(
-        "android", "com.android.systemui", "com.android.phone",
+        "android", "com.google.android.gms", "com.google.android.gsf", "com.android.systemui", "com.android.phone",
         "com.android.server.telecom", "com.android.settings", "com.android.emergency",
         "com.google.android.apps.safetyhub", "com.android.incallui", "com.samsung.android.incallui",
         "com.android.permissioncontroller", "com.google.android.permissioncontroller",
         "com.google.android.packageinstaller", "com.android.packageinstaller", "com.samsung.android.packageinstaller"
     )
-    private val initial = setOf(
-        "com.google.android.apps.maps", "com.android.deskclock",
-        "com.google.android.deskclock", "com.android.camera", "com.android.camera2",
-        "com.google.android.GoogleCamera", "com.sec.android.app.camera", "com.sec.android.app.clockpackage",
-        "com.android.calculator2", "com.google.android.calculator", "com.sec.android.app.popupcalculator",
-        "com.chase.sig.android", "com.bankofamerica.mobilebanking", "com.revolut.revolut"
-    )
+    fun defaultBlocks(c: Context): Set<String> = buildSet {
+        addAll(BlockPolicy.commonBlocks)
+        val pm = c.packageManager
+        val web = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.invalid/"))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+        val flags = PackageManager.MATCH_UNINSTALLED_PACKAGES
+        val webApps = pm.queryIntentActivities(web, flags or PackageManager.GET_RESOLVED_FILTER or PackageManager.MATCH_DEFAULT_ONLY)
+            .filter { it.filter?.countDataAuthorities() == 0 }
+            .mapTo(mutableSetOf()) { it.activityInfo.packageName }
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        pm.queryIntentActivities(launcher, flags)
+            .filter { it.activityInfo.packageName in webApps || it.activityInfo.applicationInfo.category == ApplicationInfo.CATEGORY_SOCIAL }
+            .mapTo(this) { it.activityInfo.packageName }
+    }
+
     private val distraction =
         Regex(
             "instagram|twitter|facebook|snapchat|tiktok|reddit|youtube|netflix|discord|pinterest|browser|game|twitch|whatsapp|telegram|musically|linkedin|chrome|firefox|brave",
@@ -80,6 +89,5 @@ object Packages {
             }.sortedBy { it.label.lowercase() }
     }
 
-    fun seed(c: Context) = launchable(c).filter { it in initial }.associateWith { true }
     fun owner(c: Context) = c.getSystemService(DevicePolicyManager::class.java).isDeviceOwnerApp(c.packageName)
 }

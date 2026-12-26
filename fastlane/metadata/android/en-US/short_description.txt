@@ -1,1 +1,1 @@
-Offline focus schedules with allow-lists, timed passes and local insights
+Offline focus schedules with app rules, timed passes and local insights

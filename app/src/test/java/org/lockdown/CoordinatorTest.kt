@@ -28,17 +28,22 @@ class CoordinatorTest {
                 return EnforcementCoordinator(app, store, clock, DeviceOwnerEnforcer(app, store), AccessibilityEnforcer())
             }
             val first = coordinator()
-            Assert.assertTrue(first.focus(25).decision("social").blocked)
+            Assert.assertTrue(first.focus(25).decision("com.instagram.android").blocked)
             val alarms = Shadows.shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms
             val maintenance = alarms.single { it.getType() == AlarmManager.ELAPSED_REALTIME }
             val boundary = alarms.single { it.getType() == AlarmManager.ELAPSED_REALTIME_WAKEUP }
             Assert.assertEquals(10 * MIN, boundary.triggerAtMs - maintenance.triggerAtMs)
             Assert.assertTrue(coordinator().reconcile().on)
-            first.pass("social", "Urgent")
+            first.pass("com.instagram.android", "Urgent")
             val f = coordinator().reconcile()
-            Assert.assertFalse(f.decision("social").blocked)
-            Assert.assertTrue(f.decision("another").blocked)
+            Assert.assertFalse(f.decision("com.instagram.android").blocked)
+            Assert.assertTrue(f.decision("com.android.chrome").blocked)
             Assert.assertFalse(f.decision(app.packageName).blocked)
+            Assert.assertFalse(f.decision("com.google.android.gms").blocked)
+            Assert.assertFalse(f.decision("com.google.android.calendar").blocked)
+            Assert.assertFalse(f.decision("com.bank.app").blocked)
+            Assert.assertTrue(f.decision("com.zhiliaoapp.musically").blocked)
+            Assert.assertTrue(f.decision("com.google.android.youtube").blocked)
         } finally {
             db.close()
         }
@@ -47,14 +52,14 @@ class CoordinatorTest {
     @Test fun onlyForegroundPeeksArmAnEarlyTransition() {
         val start = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli()
         val rule = Rule("morning", "Morning", peekable = true)
-        val config = org.lockdown.data.Config(rules = listOf(rule), options = Options(budgets = mapOf("chat" to 10)))
-        val s = Snapshot(config = config, used = mapOf("chat" to 7 * MIN))
+        val config = org.lockdown.data.Config(rules = listOf(rule), options = Options(budgets = mapOf("com.reddit.frontpage" to 10)))
+        val s = Snapshot(config = config, used = mapOf("com.reddit.frontpage" to 7 * MIN))
         fun frame(state: Snapshot) = Frame(state, start, ZoneOffset.UTC, emptySet())
         Assert.assertEquals(start + 540 * MIN, frame(s).transition)
-        val peeking = s.copy(peeking = setOf("chat"))
+        val peeking = s.copy(peeking = setOf("com.reddit.frontpage"))
         Assert.assertEquals(start + 3 * MIN, frame(peeking).transition)
-        val spent = frame(peeking.copy(used = mapOf("chat" to 10 * MIN)))
-        Assert.assertTrue(spent.decision("chat").blocked)
+        val spent = frame(peeking.copy(used = mapOf("com.reddit.frontpage" to 10 * MIN)))
+        Assert.assertTrue(spent.decision("com.reddit.frontpage").blocked)
         Assert.assertEquals(start + 540 * MIN, spent.transition)
     }
 

@@ -12,14 +12,16 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation.compose.*
@@ -33,7 +35,7 @@ import org.lockdown.data.*
 import org.lockdown.enforce.*
 import org.lockdown.service.*
 
-private val tabs = listOf("Home", "Schedules", "Apps", "Stats", "Settings")
+internal val tabs = listOf("Home", "Schedules", "Apps", "Stats", "Settings")
 private val routes = tabs + listOf("Health", "Owner", "Digest", "Stop")
 
 @AndroidEntryPoint
@@ -126,31 +128,32 @@ fun Ui.Root() = Theme {
         return@Theme
     }
     val nav = rememberNavController()
-    val icons = listOf(Icons.Default.Home, Icons.Default.DateRange, Icons.Default.List, Icons.Default.Star, Icons.Default.Settings)
+    val icons = listOf(Icons.Default.Home, Icons.Default.DateRange, Icons.AutoMirrored.Filled.List, Icons.Default.Star, Icons.Default.Settings)
     val labels = listOf(t(R.string.home), t(R.string.schedules), t(R.string.apps), t(R.string.stats), t(R.string.settings))
     val latest = rememberUpdatedState(f)
-    Scaffold(bottomBar = {
-        if (f.s.onboard) {
-            val entry by nav.currentBackStackEntryAsState()
-            val target = entry?.destination?.route ?: "Home"
+    val entry by nav.currentBackStackEntryAsState()
+    val target = entry?.destination?.route ?: "Home"
+    Scaffold(topBar = {
+        if (f.s.onboard && target !in tabs) {
+            TextButton({ nav.navigateUp() }, Modifier.statusBarsPadding()) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null)
+                Text(t(R.string.back))
+            }
+        }
+    }, bottomBar = {
+        if (f.s.onboard && target in tabs) {
             NavigationBar {
                 tabs.forEachIndexed { i, p ->
-                    val selected = target == p
-                    Column(
-                        Modifier.weight(1f).heightIn(min = 80.dp).selectable(selected, role = Role.Tab) { go(p) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        val indicator = if (selected) Modifier.background(MaterialTheme.colorScheme.secondaryContainer, CircleShape) else Modifier
-                        Box(Modifier.size(64.dp, 32.dp).then(indicator), contentAlignment = Alignment.Center) {
-                            Icon(
-                                icons[i],
-                                if (selected) null else labels[i],
-                                tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    NavigationBarItem(
+                        selected = target == p,
+                        onClick = { go(p) },
+                        modifier = Modifier.semantics { contentDescription = labels[i] },
+                        icon = { Icon(icons[i], null) },
+                        label = {
+                            val label = if (p == "Schedules") t(R.string.plan) else labels[i]
+                            Text(label, Modifier.clearAndSetSemantics {}, maxLines = 1)
                         }
-                        if (selected) Text(labels[i], style = MaterialTheme.typography.labelMedium)
-                    }
+                    )
                 }
             }
         }

@@ -57,8 +57,9 @@ private fun Ui.steps(f: Frame): List<Step> {
         }
     }
     revision
+    val connected by Guard.connectionState.collectAsState()
     return listOf(
-        Step(t(R.string.a11y), Guard.connected) {
+        Step(t(R.string.a11y), connected) {
             open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         },
         Step(t(R.string.listener), Mute.connected) {
@@ -121,7 +122,11 @@ private fun Ui.Check(step: Step, f: Frame) = Panel {
         (if (step.ok) "✓  " else "○  ") + step.label,
         color = if (step.ok) androidx.compose.ui.graphics.Color(0xff348753) else MaterialTheme.colorScheme.error
     )
-    Action(t(R.string.open_setting)) { step.fix() }
+    if (step.ok) {
+        TextButton(step.fix) { Text(t(R.string.open_setting)) }
+    } else {
+        Action(t(R.string.open_setting)) { step.fix() }
+    }
     if (step.label == t(R.string.autostart)) {
         Toggle(t(R.string.checked), f.s.autoStart) { checked ->
             runTask { engine.reconcile { it.s.copy(autoStart = checked) } }
@@ -132,25 +137,29 @@ private fun Ui.Check(step: Step, f: Frame) = Panel {
 @Composable
 fun Ui.Health(f: Frame) = Page {
     Title(t(R.string.health))
-    Text(t(R.string.restricted))
-    steps(f).forEach { Check(it, f) }
+    val list = steps(f)
+    if (!list.first().ok) Text(t(R.string.restricted))
+    list.take(5).sortedBy { it.ok }.forEach { Check(it, f) }
+    Title(t(R.string.additional))
+    list.drop(5).forEach { Check(it, f) }
 }
 
 @Composable
 fun Ui.Onboarding(f: Frame) {
-    val list = steps(f)
+    val list = steps(f).take(5)
     var index by rememberSaveable { mutableIntStateOf(0) }
     if (route == "Owner") {
         BackHandler { go("Home") }
         Owner(f)
         return
     }
+    BackHandler(enabled = index > 0) { index-- }
     Page {
         Title(t(R.string.app_name))
         Text(t(R.string.intro))
         LinearProgressIndicator({ (index + 1f) / (list.size + 1) }, Modifier.fillMaxWidth())
         if (index < list.size) {
-            Text(t(R.string.restricted))
+            if (index == 0) Text(t(R.string.restricted))
             Check(list[index], f)
             Action(if (list[index].ok) t(R.string.next) else t(R.string.skip)) { index++ }
         } else {

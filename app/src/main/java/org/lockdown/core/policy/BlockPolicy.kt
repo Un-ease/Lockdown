@@ -26,7 +26,8 @@ data class State(
     val essential: Set<String> = emptySet(),
     val passes: List<Pass> = emptyList(),
     val remainingPeek: Long = 0,
-    val domainAllowed: Boolean = false
+    val domainAllowed: Boolean = false,
+    val defaultBlocks: Set<String> = BlockPolicy.commonBlocks
 )
 
 data class BlockDecision(val blocked: Boolean, val until: Long? = null, val peek: Boolean = false)
@@ -35,16 +36,28 @@ class BlockPolicy(private val clock: Clock) {
     fun evaluate(state: State) = evaluate(clock.millis(), state)
 
     companion object {
-        fun allowed(pkg: String, name: String, profiles: Map<String, Profile>): Boolean {
-            val p = profiles[name] ?: return false
-            return p.overrides[pkg] ?: (p.inherit && profiles["Default"]?.overrides?.get(pkg) == true)
+        val commonBlocks = setOf(
+            "com.android.chrome", "com.chrome.beta", "com.android.browser", "com.mi.globalbrowser",
+            "org.mozilla.firefox", "org.mozilla.focus", "com.brave.browser", "com.microsoft.emmx",
+            "com.sec.android.app.sbrowser", "com.opera.browser", "com.duckduckgo.mobile.android",
+            "com.instagram.android", "com.instagram.lite", "com.instagram.barcelona", "com.facebook.katana",
+            "com.facebook.lite", "com.twitter.android", "com.snapchat.android", "com.reddit.frontpage",
+            "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.zhiliaoapp.musically.go",
+            "com.google.android.youtube", "com.pinterest", "com.linkedin.android", "xyz.blueskyweb.app",
+            "org.joinmastodon.android", "com.discord", "tv.twitch.android.app", "com.tumblr"
+        )
+
+        fun allowed(pkg: String, name: String, profiles: Map<String, Profile>, defaultBlocks: Set<String> = commonBlocks): Boolean {
+            val p = profiles[name]
+            val inherited = if (p?.inherit == true) profiles["Default"]?.overrides?.get(pkg) else null
+            return p?.overrides?.get(pkg) ?: inherited ?: (pkg !in defaultBlocks)
         }
 
         fun evaluate(now: Long, state: State): BlockDecision {
             val pkg = state.pkg
             val free = BlockDecision(false)
             if (pkg in state.essential || state.domainAllowed) return free
-            val denied = state.windows.filter { !allowed(pkg, it.rule.profile, state.profiles) }
+            val denied = state.windows.filter { !allowed(pkg, it.rule.profile, state.profiles, state.defaultBlocks) }
             val active = denied.filter { now in it }
             if (active.isEmpty()) return free
             val pass = state.passes.filter { (it.pkg == null || it.pkg == pkg) && now in it.start until it.end }

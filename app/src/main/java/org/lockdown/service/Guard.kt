@@ -5,8 +5,11 @@ import android.content.Intent
 import android.os.*
 import android.view.accessibility.*
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.lockdown.data.Event
 import org.lockdown.enforce.*
@@ -19,30 +22,54 @@ class Guard : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var last = 0L
     private var subscribed = -1
+    private var verifyAt = 0L
     private var screen = ""
     private var current = ""
     private var lastPeeks: Set<String>? = null
+    private var observer: kotlinx.coroutines.Job? = null
     private val observations = Channel<Set<String>>(Channel.UNLIMITED)
-    private val scan = Runnable { inspect() }
+    private val queued = AtomicBoolean()
+    private val scan = Runnable {
+        queued.set(false)
+        if (instance === this) inspect()
+    }
+    private val followUp = Runnable { refresh() }
+    private val fallback = Runnable { refresh() }
     fun refresh() {
-        handler.removeCallbacks(scan)
-        handler.post(scan)
+        // Do not push a pending scan back on every incoming event.
+        if (queued.compareAndSet(false, true)) handler.post(scan)
     }
 
     override fun onServiceConnected() {
         subscribed = -1
         instance = this
-        coordinator.scope.launch {
+        connection.value = true
+        refresh()
+        observer?.cancel()
+        observer = coordinator.scope.launch {
             for (packages in observations) coordinator.reconcile(visiblePeeks = packages)
         }
         coordinator.sync()
     }
 
-    override fun onDestroy() {
-        instance = null
-        observations.close()
+    override fun onUnbind(intent: Intent): Boolean {
+        disconnect()
+        return super.onUnbind(intent)
+    }
+
+    private fun disconnect() {
         handler.removeCallbacksAndMessages(null)
+        queued.set(false)
+        observer?.cancel()
+        if (instance !== this) return
+        instance = null
+        connection.value = false
         coordinator.sync()
+    }
+
+    override fun onDestroy() {
+        disconnect()
+        observations.close()
         super.onDestroy()
     }
 
@@ -59,26 +86,43 @@ class Guard : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             screen = event.className?.toString().orEmpty()
             current = event.packageName?.toString().orEmpty()
+            // Android can report a switch before the new window has a root.
+            handler.removeCallbacks(followUp)
+            handler.postDelayed(followUp, 250)
         }
         refresh()
     }
 
     private fun inspect() {
         val f = coordinator.frame.value ?: return
+        handler.removeCallbacks(fallback)
+        val awake = f.on && getSystemService(PowerManager::class.java).isInteractive
+        if (awake) handler.postDelayed(fallback, 3000)
         val events = if (!f.on) {
             0
         } else {
             val content = if (f.options.domains.values.any { it.isNotEmpty() }) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOWS_CHANGED or content
         }
-        if (subscribed != events) {
-            val info = serviceInfo ?: return
-            info.eventTypes = events
-            serviceInfo = info
+        val now = SystemClock.elapsedRealtime()
+        // A bound service can lose its event mask without another onServiceConnected.
+        if (subscribed != events || (awake && now >= verifyAt)) {
+            val info = serviceInfo
+            if (info == null) {
+                subscribed = -1
+                connection.value = false
+                return
+            }
+            if (info.eventTypes != events) {
+                info.eventTypes = events
+                serviceInfo = info
+            }
             subscribed = events
+            verifyAt = now + 3000
+            connection.value = true
         }
         val peeking = mutableSetOf<String>()
-        if (f.on && getSystemService(PowerManager::class.java).isInteractive) inspectWindows(f, peeking)
+        if (awake) inspectWindows(f, peeking)
         if (peeking != lastPeeks) {
             if (lastPeeks != null || peeking != f.s.peeking) observations.trySend(peeking)
             lastPeeks = peeking
@@ -113,13 +157,16 @@ class Guard : AccessibilityService() {
             val sensitive = f.options.protect && (ownDetails || (current == pkg && soft.sensitive(pkg, screen)))
             if (decision.blocked || sensitive) {
                 if (elapsed - last < 1200) {
-                    handler.postDelayed(scan, 1250)
+                    handler.removeCallbacks(followUp)
+                    handler.postDelayed(followUp, 1200 - (elapsed - last))
                     return
                 }
                 last = elapsed
                 coordinator.scope.launch { coordinator.store.dao.log(Event("block", System.currentTimeMillis(), pkg)) }
                 performGlobalAction(GLOBAL_ACTION_HOME)
                 handler.postDelayed({
+                    val latest = coordinator.frame.value ?: return@postDelayed
+                    if (!latest.on || (!latest.decision(pkg).blocked && !(sensitive && latest.options.protect))) return@postDelayed
                     startActivity(
                         Intent().setClassName(this, "org.lockdown.ui.BlockScreen")
                             .putExtra("pkg", pkg).putExtra("protected", sensitive)
@@ -141,6 +188,8 @@ class Guard : AccessibilityService() {
 
     companion object {
         @Volatile var instance: Guard? = null
+        private val connection = MutableStateFlow(false)
+        val connectionState = connection.asStateFlow()
         val connected get() = instance != null
     }
 }

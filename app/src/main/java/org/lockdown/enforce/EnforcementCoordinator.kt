@@ -36,6 +36,8 @@ class EnforcementCoordinator @Inject constructor(
     val frame = MutableStateFlow<Frame?>(null)
     val needsAttention = MutableStateFlow(false)
     val packageRevision = MutableStateFlow(0L)
+    private var defaultsRevision = -1L
+    private var defaults = emptySet<String>()
     private var backedUp: Config? = null
     private var lastPurge = 0L
     private val lock = Mutex()
@@ -56,7 +58,13 @@ class EnforcementCoordinator @Inject constructor(
         val old = saved.alignDeadlines(now, elapsed, n)
         val zone = old.anchorZone?.takeIf { now < (old.anchor?.until ?: 0) }?.let(ZoneId::of) ?: ZoneId.systemDefault()
         val essential = Packages.essential(c)
-        fun build(s: Snapshot) = Frame(s, now, zone, essential)
+        val revision = packageRevision.value
+        if (unlocked && defaultsRevision != revision) {
+            defaults = Packages.defaultBlocks(c)
+            defaultsRevision = revision
+        }
+        val blocks = if (defaultsRevision < 0) org.lockdown.core.policy.BlockPolicy.commonBlocks else defaults
+        fun build(s: Snapshot) = Frame(s, now, zone, essential, blocks)
         val charged = old.peekDurations(elapsed, n)
         val accounted = if (charged.isEmpty()) {
             old
@@ -71,14 +79,7 @@ class EnforcementCoordinator @Inject constructor(
         if (!s.seeded && unlocked) {
             val restored = store.restoreConfig()
             if (restored != null) s = s.copy(config = restored, onboard = true)
-            val p = s.config.profiles.getValue("Default")
-            s = s.copy(
-                seeded = true,
-                config = s.config.copy(
-                    profiles = s.config.profiles +
-                        ("Default" to p.copy(overrides = Packages.seed(c) + p.overrides))
-                )
-            )
+            s = s.copy(seeded = true)
         }
         val date = now.local(zone).toLocalDate()
         val day = dayOf(now, zone, s.config.options.boundary).toString()

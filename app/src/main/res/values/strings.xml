@@ -12,7 +12,7 @@
     <string name="starting">Checking focus schedule</string>
     <string name="missing">Protection needs attention</string>
     <string name="check">Open Health to restore access or check device policies.</string>
-    <string name="new_app">%1$s installed · blocked by default during focus</string>
+    <string name="new_app">%1$s installed · review focus access in Apps</string>
     <string name="reminder">Hard mode removal requested. Check Settings for the countdown.</string>
     <string name="suspended">Lockdown is active. Open Lockdown to see your schedule or request a pass.</string>
     <string name="alert_pass">Lockdown: an emergency pass was used.</string>
@@ -41,7 +41,7 @@
 
     <string name="emergency">Request emergency pass</string>
     <string name="focus_now">Focus now</string>
-    <string name="commit">Commit until the session ends</string>
+    <string name="commit">Lock until time is up</string>
     <string name="custom">Custom or Pomodoro</string>
     <string name="work">Work minutes, 1 to 1440</string>
     <string name="rest">Break minutes, 0 to 120</string>
@@ -112,7 +112,7 @@
     <string name="autostart">Allow autostart and background activity. On Samsung add to Never sleeping apps. On Xiaomi, Oppo, Vivo, OnePlus or Huawei enable automatic launch and disable battery limits.</string>
     <string name="sms">Optional SMS alerts · sends a fixed message to your chosen number. Carrier fees may apply.</string>
     <string name="checked">I verified autostart</string>
-    <string name="intro">Only allowed apps stay available during focus. Emergency and phone services stay available. Everything stays on this device unless you enable SMS alerts or export a file.</string>
+    <string name="intro">Focus blocks browsers and social apps by default. You can change this in Apps. Emergency and phone services stay available. Everything stays on this device unless you enable SMS alerts or export a file.</string>
     <string name="offer_morning">Morning · every day 00:00 to 09:00</string>
     <string name="offer_work">Work · weekdays 11:00 to 17:00</string>
     <string name="finish">Finish setup</string>
@@ -191,4 +191,14 @@
 
     <string name="free_now">You\'re free</string>
     <string name="clear_day">No upcoming blocks</string>
+    <string name="back">Back</string>
+    <string name="additional">Additional settings</string>
+    <string name="apps_hint">On means allowed during focus. Browsers and social apps start off. Tap an app for more options.</string>
+    <string name="disconnected">Accessibility disconnected</string>
+    <string name="plan">Plan</string>
+    <string name="appearance_heading">Appearance and feedback</string>
+    <string name="protection_heading">Protection and alerts</string>
+    <string name="limits_heading">Time limits and passes</string>
+    <string name="friend_heading">Friend PIN</string>
+    <string name="backup_heading">Backup and restore</string>
 </resources>

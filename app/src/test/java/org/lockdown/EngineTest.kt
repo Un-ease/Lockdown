@@ -49,19 +49,19 @@ class EngineTest {
 
     @Test fun mergedAndProfiles() {
         val w = windows(base, base.copy(start = 500, end = 610, profile = "B"))
-        val s = State("x", w)
+        val s = State("com.android.chrome", w)
         assertEquals(t + 610 * MIN, policy.evaluate(s).until)
-        val profiles = mapOf("Default" to Profile(overrides = mapOf("x" to true)), "B" to Profile(false))
+        val profiles = mapOf("Default" to Profile(overrides = mapOf("com.android.chrome" to true)), "B" to Profile(false))
         assertFalse(policy.evaluate(s.copy(profiles = profiles)).blocked)
         assertTrue(BlockPolicy.evaluate(t + 510 * MIN, s.copy(profiles = profiles)).blocked)
-        assertFalse(policy.evaluate(s.copy(essential = setOf("x"))).blocked)
-        assertTrue(policy.evaluate(s.copy(pkg = "new")).blocked)
-        assertTrue(BlockPolicy.allowed("x", "B", profiles + ("B" to Profile())))
+        assertFalse(policy.evaluate(s.copy(essential = setOf("com.android.chrome"))).blocked)
+        assertFalse(policy.evaluate(s.copy(pkg = "new")).blocked)
+        assertTrue(BlockPolicy.allowed("com.android.chrome", "B", profiles + ("B" to Profile())))
     }
 
     @Test fun passesPeeks() {
-        val s = State("x", windows(base.copy(peekable = true)))
-        val pass = Pass("x", t, t + MIN, "need")
+        val s = State("com.android.chrome", windows(base.copy(peekable = true)))
+        val pass = Pass("com.android.chrome", t, t + MIN, "need")
         assertTrue(policy.evaluate(s).blocked)
         assertTrue(policy.evaluate(s.copy(remainingPeek = 1)).peek)
         assertFalse(policy.evaluate(s.copy(passes = listOf(pass))).blocked)

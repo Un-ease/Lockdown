@@ -5,7 +5,7 @@ import org.lockdown.core.policy.*
 import org.lockdown.core.schedule.*
 import org.lockdown.data.Snapshot
 
-data class Frame(val s: Snapshot, val now: Long, val zone: ZoneId, val essential: Set<String>) {
+data class Frame(val s: Snapshot, val now: Long, val zone: ZoneId, val essential: Set<String>, val defaultBlocks: Set<String> = BlockPolicy.commonBlocks) {
     private val captured = android.os.SystemClock.elapsedRealtime()
     fun liveNow() = now + (android.os.SystemClock.elapsedRealtime() - captured)
     val config = s.config
@@ -23,7 +23,7 @@ data class Frame(val s: Snapshot, val now: Long, val zone: ZoneId, val essential
     ).minOrNull()!!
     fun decision(pkg: String, url: Boolean = false, allowPeek: Boolean = true): BlockDecision {
         val budget = if (allowPeek) (options.budgets[pkg] ?: 0) * MIN - (s.used[pkg] ?: 0) else 0
-        return BlockPolicy.evaluate(now, State(pkg, windows, config.profiles, essential, s.passes, budget, url))
+        return BlockPolicy.evaluate(now, State(pkg, windows, config.profiles, essential, s.passes, budget, url, defaultBlocks))
     }
 }
 

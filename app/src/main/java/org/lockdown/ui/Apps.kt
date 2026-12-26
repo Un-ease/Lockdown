@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -54,17 +55,17 @@ fun Ui.installedApps(): List<App>? {
 @Composable
 fun Ui.Apps(f: Frame) {
     val profiles = f.config.profiles
-    var selected by remember { mutableStateOf("Default") }
+    var selected by rememberSaveable { mutableStateOf("Default") }
     val profile = profiles[selected] ?: profiles.getValue("Default")
     fun save(p: Profile) = edit(f, f.config.copy(profiles = profiles + (selected to p)))
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableIntStateOf(0) }
-    var reverse by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableIntStateOf(0) }
+    var reverse by rememberSaveable { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     val apps = installedApps()
     val generation by engine.packageRevision.collectAsState()
     val filters = t(R.string.filters).split(" ")
-    fun allowed(pkg: String) = pkg in f.essential || BlockPolicy.allowed(pkg, selected, profiles)
+    fun allowed(pkg: String) = pkg in f.essential || BlockPolicy.allowed(pkg, selected, profiles, f.defaultBlocks)
     val showing = apps.orEmpty().filter {
         (it.label.contains(query, true) || it.pkg.contains(query, true)) && when (filter) {
             1 -> allowed(it.pkg)
@@ -77,8 +78,14 @@ fun Ui.Apps(f: Frame) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(contentType = "filters") {
             Title(t(R.string.apps))
-            Choices(profiles.keys.toList(), selected) { selected = it }
-            Action(t(R.string.profiles)) { more = !more }
+            Text(t(R.string.apps_hint), style = MaterialTheme.typography.bodyMedium)
+            Field(t(R.string.search), query) { query = it }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ more = !more }) { Text(t(R.string.profiles)) }
+                Spacer(Modifier.weight(1f))
+                TextButton({ reverse = !reverse }) { Text(t(if (reverse) R.string.descending else R.string.ascending)) }
+            }
+            if (profiles.size > 1) Choices(profiles.keys.toList(), selected) { selected = it }
             if (more) {
                 Panel {
                     var new by remember { mutableStateOf("") }
@@ -91,9 +98,9 @@ fun Ui.Apps(f: Frame) {
                     Strictness(profile.level) { save(profile.copy(level = it)) }
                 }
             }
-            Field(t(R.string.search), query) { query = it }
-            Choices(filters, filters[filter]) { filter = filters.indexOf(it) }
-            Action(t(if (reverse) R.string.descending else R.string.ascending)) { reverse = !reverse }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                filters.forEachIndexed { i, label -> FilterChip(i == filter, { filter = i }, { Text(label) }) }
+            }
             if (apps == null) {
                 LinearProgressIndicator()
             } else if (showing.isEmpty()) {

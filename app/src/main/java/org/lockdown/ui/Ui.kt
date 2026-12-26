@@ -60,12 +60,17 @@ class Ui(val host: FragmentActivity, val engine: EnforcementCoordinator) {
             if (nav == null) {
                 route = page
             } else if (nav.currentDestination?.route != page) {
-                if (page == "Home") {
-                    nav.popBackStack("Home", inclusive = false)
-                } else {
+                if (page in tabs) {
+                    // Never restore a detail screen when the user chooses its parent tab.
+                    while (nav.currentDestination?.route !in tabs && nav.previousBackStackEntry != null) {
+                        if (!nav.popBackStack()) break
+                    }
+                    nav.popBackStack("Home", inclusive = false, saveState = true)
+                }
+                if (page != "Home") {
                     nav.navigate(page) {
-                        popUpTo("Home")
                         launchSingleTop = true
+                        restoreState = page in tabs
                     }
                 }
             } else {
@@ -90,7 +95,7 @@ class Ui(val host: FragmentActivity, val engine: EnforcementCoordinator) {
         val result = engine.reconcile { f ->
             check(f.config == request.before)
             val new = request.config
-            val weakening = request.stop || (new != null && !new.tighter(f.config))
+            val weakening = request.stop || (new != null && !new.tighter(f.config, f.defaultBlocks))
             if (new != null && new.delayed(f.config) && f.on) error("Delayed settings require free time")
             val level = Friction.required(f.now, f.active, f.config.profiles)
             val wait = f.active.maxOfOrNull { it.rule.waitMinutes } ?: 0
@@ -194,7 +199,7 @@ fun Toggle(label: String, checked: Boolean, enabled: Boolean = true, change: (Bo
         Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, onValueChange = change).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, Modifier.weight(1f))
+        Text(label, Modifier.weight(1f).padding(end = 12.dp))
         Switch(checked, null, enabled = enabled)
     }
 }

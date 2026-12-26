@@ -37,11 +37,16 @@ fun Ui.Home(f: Frame) = Page {
     }
     StatusRing(f)
     val needsAttention by engine.needsAttention.collectAsState()
-    if (needsAttention) {
+    val connected by Guard.connectionState.collectAsState()
+    if (!connected || needsAttention) {
         Surface(onClick = { go("Health") }, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.errorContainer) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Info, null, Modifier.size(20.dp))
-                Text(t(R.string.missing), Modifier.padding(horizontal = 10.dp).weight(1f), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    t(if (connected) R.string.missing else R.string.disconnected),
+                    Modifier.padding(horizontal = 10.dp).weight(1f),
+                    style = MaterialTheme.typography.labelLarge
+                )
                 Text(t(R.string.health), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
         }

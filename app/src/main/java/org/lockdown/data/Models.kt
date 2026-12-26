@@ -60,12 +60,13 @@ data class Config(
         profiles.any { (name, p) -> p.level < (old.profiles[name]?.level ?: Level.Relaxed) } ||
         rules.any { new -> old.rules.any { it.id == new.id && (it.level > new.level || it.waitMinutes > new.waitMinutes) } }
 
-    fun tighter(old: Config): Boolean {
+    fun tighter(old: Config, defaultBlocks: Set<String> = BlockPolicy.commonBlocks): Boolean {
         if (delayed(old)) return false
         if (old.rules.any { prev -> rules.none { it.id == prev.id && Friction.tighter(prev, it) } }) return false
+        val changed = (profiles.values + old.profiles.values).flatMap { it.overrides.keys }.toSet()
         return old.profiles.keys.all { name ->
-            name in profiles && profiles.values.flatMap { it.overrides.keys }.none {
-                BlockPolicy.allowed(it, name, profiles) && !BlockPolicy.allowed(it, name, old.profiles)
+            name in profiles && changed.none {
+                BlockPolicy.allowed(it, name, profiles, defaultBlocks) && !BlockPolicy.allowed(it, name, old.profiles, defaultBlocks)
             }
         }
     }

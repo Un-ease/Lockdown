@@ -9,13 +9,13 @@ import org.lockdown.data.*
 class DeadlineTest {
     @Test fun peeksUseElapsedTimeAndStopAtBudgetOrWindowEnd() {
         val state = Snapshot(
-            config = Config(options = Options(budgets = mapOf("chat" to 2, "mail" to 5))),
+            config = Config(options = Options(budgets = mapOf("chat" to 2, "com.android.chrome" to 5))),
             used = mapOf("chat" to MIN),
-            peeking = setOf("chat", "mail"),
+            peeking = setOf("chat", "com.android.chrome"),
             anchor = Anchor(0, 100, 1, 2 * MIN)
         )
-        assertEquals(mapOf("chat" to 1234L, "mail" to 1234L), state.peekDurations(1334, 1))
-        assertEquals(mapOf("chat" to MIN, "mail" to 2 * MIN), state.peekDurations(3 * MIN, 1))
+        assertEquals(mapOf("chat" to 1234L, "com.android.chrome" to 1234L), state.peekDurations(1334, 1))
+        assertEquals(mapOf("chat" to MIN, "com.android.chrome" to 2 * MIN), state.peekDurations(3 * MIN, 1))
         assertTrue(state.peekDurations(3 * MIN, 2).isEmpty())
         assertTrue(state.copy(peeking = emptySet()).peekDurations(3 * MIN, 1).isEmpty())
     }
@@ -46,16 +46,22 @@ class DeadlineTest {
     }
 
     @Test fun profileInheritanceCannotBypassActiveLock() {
-        val old = Config(profiles = mapOf("Default" to Profile(false, mapOf("mail" to true)), "Work" to Profile(false)))
+        val old = Config(profiles = mapOf("Default" to Profile(false, mapOf("com.android.chrome" to true)), "Work" to Profile(false)))
         val inherited = old.copy(profiles = old.profiles + ("Work" to Profile()))
         assertFalse(inherited.tighter(old))
         assertTrue(old.tighter(inherited))
     }
 
+    @Test fun removingAnExplicitBlockWeakensProtection() {
+        val strict = Config(profiles = mapOf("Default" to Profile(false, mapOf("mail" to false))))
+        assertFalse(Config().tighter(strict))
+        assertTrue(strict.tighter(Config()))
+    }
+
     @Test fun overlapRespectsStrictestPeekPolicy() {
         val first = TimeWindow(0, MIN, Rule("a", "A", peekable = true))
         val second = TimeWindow(10, MIN, Rule("b", "B"))
-        val state = State("feed", listOf(first, second), remainingPeek = MIN)
+        val state = State("com.instagram.android", listOf(first, second), remainingPeek = MIN)
         assertTrue(BlockPolicy.evaluate(0, state).peek)
         assertTrue(BlockPolicy.evaluate(10, state).blocked)
         assertFalse(BlockPolicy.evaluate(MIN, state).blocked)

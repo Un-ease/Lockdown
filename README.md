@@ -3,17 +3,17 @@
 [![Android build](https://github.com/Un-ease/Lockdown/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/Un-ease/Lockdown/actions/workflows/android.yml)
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
 
-Lockdown is an offline focus app for Android 8 and newer. Pick the apps you want to keep available, then start a timer or schedule a recurring block. New apps are blocked by default during focus.
+Lockdown is an offline focus app for Android 8 and newer. During focus, Lockdown blocks recognized browsers and social apps by default, including Chrome, Instagram, TikTok and YouTube. Other apps stay available unless you block them. The same defaults apply to new installs. Google Play services stays available.
 
 - **Plan your day.** Set a morning routine, schedule overnight blocks, or alternate work and breaks with Pomodoro.
-- **Choose your limits.** Give different profiles their own allow-lists, cooldowns, daily peek budgets and emergency passes.
+- **Choose your limits.** Give different profiles their own app rules, cooldowns, daily peek budgets and emergency passes.
 - **Keep your data local.** Lockdown has no Internet permission, accounts or analytics. Android can back up settings, and optional SMS alerts use your carrier. See [permissions and local data](#permissions-and-local-data).
 
 Start with [soft setup](#soft-setup). For stronger enforcement on a device you own, read [the recovery guide](#i-locked-myself-out-help) before enabling Device Owner mode.
 
 ## Screenshots
 
-| Home | Focus | Schedules | Allow-list | Stats |
+| Home | Focus | Schedules | App rules | Stats |
 |---|---|---|---|---|
 | ![Time until work begins](docs/screenshots/home.png) | ![Active focus session in dark mode](docs/screenshots/focus.png) | ![Morning and work schedules](docs/screenshots/schedules.png) | ![App permissions during focus](docs/screenshots/apps.png) | ![Monthly focus insights](docs/screenshots/stats.png) |
 
@@ -40,7 +40,7 @@ Keep the signing key for upgrades. Do not switch between debug and release keys 
 1. Open Lockdown and follow the permission cards. Each card reports current status after returning from Settings. Skip optional features you will not use. On Android 13+ a sideload can require App info → menu → Allow restricted settings.
 2. Turn on the Lockdown accessibility service. It checks visible application packages. For supported browsers it reads the address bar only when a domain list exists. It also checks protected Settings screens. Grant notification access to snooze distractions. Grant notifications for status and warnings.
 3. Allow alarms and reminders and unrestricted battery use. On Xiaomi, Vivo, Oppo, Huawei and OnePlus also allow automatic launch and background activity. On Samsung add Lockdown to Never sleeping apps. Verify this manually in Health. Manufacturer settings vary.
-4. Select optional starter windows. Start with Relaxed and a short test. In Apps switch on apps you want to keep. Tap the app label for per-app budgets or experimental browser domains. Keep the browser toggle off to filter it. Include bare domains like `example.org`. Subdomains match. The keyboard and current launcher should remain usable.
+4. Select optional starter windows. Start with Relaxed and a short test. In Apps, switch an app on to allow it or off to block it. Check the Blocked filter before starting. Lockdown uses known package names, Android's social category and generic web link handlers, so it can miss an app or classify it incorrectly. Tap the app label for per-app budgets or experimental browser domains. Keep the browser toggle off to filter it. Include bare domains like `example.org`. Subdomains match. The keyboard and current launcher should remain usable.
 5. Create profiles in Apps. A child inherits Default unless you switch inheritance off. Explicit child choices override the default. Add rules in Schedules. For example a Sunday 23:00–01:00 rule includes Monday 00:30. The end is exclusive. During overlap every active rule must allow the app.
 6. Smart morning uses the later of the fixed end and the first wake plus your chosen minutes. The default day starts at 04:00. Before a wake is observed an active smart window can last until the next day boundary. The future timeline assumes the fixed end. Alarm dismissal depends on the clock app. Unlock is more reliable.
 7. Start a quick session or a work/break sequence in Home. An independent schedule still applies during breaks. A committed session runs to completion. To extend it start another session ending later. Add the Focus and Status tiles through Android's tile editor and the widget from the launcher.
@@ -94,7 +94,7 @@ For a **test-only** administrator build Android can allow `adb shell dpm remove-
 | Recents, split screen, freeform or PiP | Inspects visible application windows and sends Home | Suspension prevents normal launches | Snapshots and transient or inaccessible windows |
 | Assistant, Lens or Share sheet | Checks destination package | Suspends denied destination | Embedded content in an allowed app |
 | Open with or external links | Checks target window, optionally browser host | Suspends browsers except delegated exceptions | WebViews, hidden address bars, spoofed UI |
-| New installs | Default deny, package broadcasts | Reconciles package suspension | Broadcast delays and OS exemptions |
+| New installs | Browser and social defaults, package broadcasts | Reconciles package suspension | Broadcast delays and OS exemptions |
 | Debugging and reset | No OS control | Optional debugging and reset restrictions | Hardware recovery or root remains outside app control |
 
 ## Permissions and local data
